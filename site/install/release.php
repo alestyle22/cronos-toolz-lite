@@ -1,7 +1,7 @@
 <?php
 // Versión de este paquete de instalación y sus archivos (los usa instalar.php para el actualizador).
 return array (
-  'version' => '1.0.84',
+  'version' => '1.0.85',
   'edition' => 'lite',
   'files' => 
   array (
@@ -341,7 +341,7 @@ return array (
     'plugins/backup/api.php' => 'eb72eb02f4966bd6b329b1ffd757576f0b067d5c4425e241559bc13db7657735',
     'plugins/backup/plugin.php' => 'dc3bcbdb2b46658583cb069c5d1cff2195924410e0ab83d952ea434d52e4695f',
     'presence_api.php' => 'c3a05dbe219575c34d502f44ef78d5243d7b6a3f8ce8fc495cb992f121d7af09',
-    'presence_lib.php' => '93fc43b1e88d0704c01abe06034230fd0da2f61ffbaf2010a40b5a8cf4a029b3',
+    'presence_lib.php' => 'fcd0a56eb6f12a5672f413e3cbbc93f209ded0622eafa5357060553b84bd85ad',
     'priv_lib.php' => 'e0f69ea5ad5de1c19aa31db09656be8ef1a7c3c70f9a11a0c02f8f8956ade1f4',
     'profile_fields_lib.php' => '22a11438ba958b92e564300d40f5d042d2d2980e7b4299af56b96999a2fb6a3e',
     'promos/auth.php' => '4e40a6b63bb6813f1fb071ffa297f2fb58d42c9beffb123538693cb1356915a5',

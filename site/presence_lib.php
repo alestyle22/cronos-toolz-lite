@@ -36,7 +36,7 @@ const G7_BADGES = [
     'music' => ['🎧', 'Música'], 'ball' => ['⚽', 'Fútbol'], 'coffee' => ['🧉', 'Mate'], 'plant' => ['🌱', 'Nuevo en el equipo'], 'cake' => ['🎂', 'Cumpleaños'],
 ];
 
-function pr_install(PDO $db): void {
+function pr_presence_install(PDO $db): void {
     static $done = false; if ($done) return; $done = true;
     if (g7_cfg('presence_schema') === '1') return;
     $db->exec('ALTER TABLE g7_users ADD COLUMN IF NOT EXISTS availability_until DATETIME NULL');
@@ -46,13 +46,13 @@ function pr_key(?string $k): string { return isset(G7_PRESENCE[(string)$k]) ? (s
 
 /** Los estados con hora de fin que ya pasó vuelven a Disponible. */
 function pr_sweep(PDO $db): void {
-    pr_install($db);
+    pr_presence_install($db);
     if (!$db->query('SELECT 1 FROM g7_users WHERE availability_until IS NOT NULL AND availability_until <= NOW() LIMIT 1')->fetchColumn()) return;
     $db->exec("UPDATE g7_users SET availability = 'available', focus_text = '', availability_until = NULL WHERE availability_until IS NOT NULL AND availability_until <= NOW()");
 }
 /** Cambia el estado. $min: minutos hasta volver a Disponible; null = lo habitual de ese estado; 0 = hasta que lo cambie. */
 function pr_set(PDO $db, int $uid, string $key, string $text, ?int $min = null): array {
-    pr_install($db);
+    pr_presence_install($db);
     $key = pr_key($key);
     $text = mb_substr(trim(preg_replace('/\s+/u', ' ', strip_tags($text))), 0, 140);
     $min = $key === 'available' ? 0 : max(0, min(525600, $min ?? G7_PRESENCE[$key][3]));
