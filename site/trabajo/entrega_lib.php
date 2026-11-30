@@ -254,6 +254,8 @@ function wk_deliver(PDO $db, int $uid, int $contentId, string $kind, int $id): a
     if (!$x) throw new RuntimeException('Esa tarea no existe');
     $mine = (bool)$db->query('SELECT 1 FROM g7_task_assignees WHERE task_id = ' . $id . ' AND user_id = ' . $uid)->fetchColumn();
     if (!$mine && !wk_task_visible($db, $ctx, $id)) throw new RuntimeException('No puedes entregar esa tarea');
+    // El contenido queda vinculado a la tarea (pestaña Contenido), no solo nombrado en el comentario
+    try { $db->prepare('INSERT IGNORE INTO g7_task_content (task_id, content_id) VALUES (?, ?)')->execute([$id, $contentId]); } catch (Throwable $e) {}
     $db->prepare('INSERT INTO g7_task_comments (task_id, user_id, body, created_at) VALUES (?, ?, ?, ?)')->execute([$id, $uid, $msg, tk_now()]);
     $b = wk_board($db, (int)($x['board_id'] ?: wk_general_id($db)));
     $sts = wk_statuses($db, $b, tk_config($db));

@@ -30,6 +30,12 @@
   }
   function pick(it) {
     kind.value = it.kind; id.value = it.id; res.hidden = true; q.value = ''; q.parentNode.hidden = true;
+    // El contenido toma el nombre del ticket o la tarea (si el nombre está vacío o lo había puesto otro pedido elegido antes)
+    var nm = $('f-name');
+    if (nm && (!nm.value.trim() || nm.value === nm.getAttribute('data-pd-auto'))) {
+      nm.value = it.title || ''; nm.setAttribute('data-pd-auto', nm.value);
+      nm.dispatchEvent(new Event('input', { bubbles: true }));
+    }
     sel.hidden = false;
     sel.innerHTML = '<i class="fa-solid ' + (it.kind === 'ticket' ? 'fa-ticket' : 'fa-list-check') + '"></i><span><b>' + esc(it.code) + ' · ' + esc(it.title) + '</b><small>'
       + (it.kind === 'ticket' ? 'Al guardar se responde con los enlaces y pasa a Resuelto' : 'Al guardar recibe los enlaces y pasa a terminada') + '</small></span>'

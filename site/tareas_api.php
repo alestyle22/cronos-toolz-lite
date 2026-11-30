@@ -503,6 +503,12 @@ case 'content_unlink':
         if (!tk_content_rows($db, 'id = ?', [$cid], 1)) tk_fail('Ese contenido no existe');
         $db->prepare('INSERT IGNORE INTO g7_task_content (task_id, content_id) VALUES (?, ?)')->execute([$id, $cid]);
         tk_log($db, $id, $uid, 'content', 'vinculó "' . (tk_content_rows($db, 'id = ?', [$cid], 1)[0]['name'] ?? '') . '"');
+        // Vincular un contenido es entregarlo: la tarea pasa a terminada (y si es la tarea de un ticket, el ticket pasa a Resuelto)
+        $tc = $db->query('SELECT completed_at FROM g7_tasks WHERE id = ' . $id)->fetchColumn();
+        if (!$tc && is_file(__DIR__ . '/trabajo/entrega_lib.php')) {
+            try { require_once __DIR__ . '/trabajo/entrega_lib.php'; wk_deliver($db, $uid, $cid, 'tarea', $id); }
+            catch (Throwable $e) { error_log('content_link: no se pudo entregar la tarea ' . $id . ': ' . $e->getMessage()); }
+        }
     } else {
         $db->prepare('DELETE FROM g7_task_content WHERE task_id = ? AND content_id = ?')->execute([$id, $cid]);
     }

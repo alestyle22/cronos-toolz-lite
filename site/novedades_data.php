@@ -12,6 +12,16 @@
  * Doc: toolz/NOVEDADES.md
  */
 return [
+    '1.0.86' => [
+        'date' => '2026-11-30',
+        'title' => 'Entregar contenido es más rápido',
+        'slides' => [
+            ['icon' => 'fa-circle-check', 'color' => '#22c55e', 'title' => 'Vincular un contenido termina la tarea',
+             'text' => 'Al subir un contenido elegí el ticket o la tarea que entregás y el nombre se completa solo. Y si lo vinculás desde la tarea, la tarea queda terminada y quien lo pidió recibe los enlaces.',
+             'chips' => [['fa-font', 'Nombre automático'], ['fa-list-check', 'Tarea terminada'], ['fa-ticket', 'Ticket resuelto']],
+             'link' => '/toolz/trabajo/', 'module' => 'tareas'],
+        ],
+    ],
     // Transferencia con varias cuentas por moneda, Binance Pay personal y portal de comprobantes (2026-11-24). Solo admins con pagos.
     '1.0.84' => [
         'date' => '2026-11-25',

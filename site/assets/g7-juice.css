@@ -269,4 +269,7 @@ html.g7-move .cc-react:hover{ transform: scale(1.12); }
 #cc-msgs, #ccw-msgs, #cc-tmsgs, .cc-msgs, .ccw-msgs{ overflow-x: hidden; }
 .ccw-b, .cc-m .cc-text, .cc-m .cc-body, .cc-tmsgs .cc-text{ overflow-wrap: anywhere; min-width: 0; }
 .ccw-b img, .ccw-b video, .cc-m img:not(.cc-av):not([class*="emoji"]), .cc-m video{ max-width: 100%; height: auto; }
+/* La foto del avatar está DENTRO de .cc-av (no lleva la clase): sin esto la regla de arriba le ponía height:auto y una foto
+   alta se estiraba fuera del cuadrado. Mantiene el recorte centrado de chat.css. */
+.cc-m .cc-av > img:not([class*="emoji"]){ max-width: none; height: 100%; object-fit: cover; }
 .ccw-b pre, .cc-m pre{ max-width: 100%; overflow-x: auto; }

@@ -1,7 +1,7 @@
 <?php
 // Versión de este paquete de instalación y sus archivos (los usa instalar.php para el actualizador).
 return array (
-  'version' => '1.0.85',
+  'version' => '1.0.86',
   'edition' => 'lite',
   'files' => 
   array (
@@ -72,7 +72,7 @@ return array (
     'assets/g7-frames.css' => 'dde1d02f6309217bc3455d2c0d4508e66c6b37a80ae690ddba918f30bf538988',
     'assets/g7-frames.js' => 'bd1d494db83390383cbc8f21feb2794047219e85daad8af126ad9c1e6a19b3cf',
     'assets/g7-imgprep.js' => 'bd6eaf61c030287d401aa6c187a4fbc992545bfed5c4dc31db0928547bb95481',
-    'assets/g7-juice.css' => '93808f2681430fa33502629c42a2f2ca505f78f40932a87a937cdeac5c59d201',
+    'assets/g7-juice.css' => '9f30e55c3f8ad33daf497ceffd7de374e31e73ff895d350b7ae31a7f3a753974',
     'assets/g7-juice.js' => 'c5a285506ed54cdbdb4bc53418276f71cf0b841a2da79ae75d1cd95fb8c61387',
     'assets/g7-mobile.css' => 'b8c9dc82ce647e3137e8694a9093d710ae13603acda291fdb01dd773be29f581',
     'assets/g7-modern.css' => '8604662ad3fd3d8575c46539dc20359488f4888430c643b20fbe7c4e8bef0e88',
@@ -325,7 +325,7 @@ return array (
     'net_lib.php' => '436894449595ef5d7bb39ba8759841f25161ba03b6ef35cc0e31f889e5085367',
     'notif.php' => 'c81394574fd485a2a0fe9d222ac8812d5c66587cf613ed6ad3c9541741e07a5b',
     'novedades_api.php' => '2859e300d0068a887ad766e81d9803f1ecca01c959026e9095dd1b4de8e869bf',
-    'novedades_data.php' => '07beaf56302563f435fa4daf094ff0e35752a3c6beab57baee2c0a8a68196dfe',
+    'novedades_data.php' => '1449fb881c6ee50bb6cf8c49d0affba99c93671b699415b61d07c153210938c0',
     'novedades_lib.php' => 'a7ecb0aeedcc6ff28e8ab38fe604194d793bfe91162ed13f13261abe10b8a439',
     'onboarding_admin.php' => 'f77ee66ab3d139c1b3ac62d65e8c9a47148c3f1628ad8af9d61c0ae94e840643',
     'onboarding_api.php' => 'b0d2a0a674374fd24a04385c55c65b54216694bd822230916168164a89c95b1c',
@@ -347,7 +347,7 @@ return array (
     'promos/auth.php' => '4e40a6b63bb6813f1fb071ffa297f2fb58d42c9beffb123538693cb1356915a5',
     'promos/brands.js' => '8eae1d8c125370e812be6e353ba61b70c7ffc1993e4e6a8953b0f28553f94e58',
     'promos/debug.php' => 'f2d54f61e63703e60690d8875240e6a40a0b9bfed5a24e3ad7653259e977aa8d',
-    'promos/entrega.js' => '3700baaed6ce7069181348781d7f6a14ac572bc1c43a255eaf5e422cdeecc4ed',
+    'promos/entrega.js' => '73d62d7bd35453fa01ff06e597611d303c4a7c5153a13de59a4d26334e1c47cd',
     'promos/forms.js' => '415ebad01774e2bd9c19f12fab86a0d99c8a965a90165d3fa1184b5884a8bc13',
     'promos/forms_lib.php' => '20dfed25c86484aebcb099fa04144681e51b6bd764d0cd8577ac6bad39bce039',
     'promos/index.php' => 'f788ad0731964beb8c25b0f1daa0bf709bfad3a64840b1143310ac2141e278f2',
@@ -457,7 +457,7 @@ return array (
     'tareas.php' => '99124b634ef177c37e5ab349deaa9f906a02ae725fa36d378cf6f82f42e1f30b',
     'tareas2.css' => '55dd60b4add59f740fc958d7b72743a69620fa1f6a1050e54c3f499ee1160c15',
     'tareas2.js' => '8761e858928ec8390a23b5697cf6dea51321403fd7e24635fc1867891b0c205e',
-    'tareas_api.php' => '77a42339a46e6c1d45428893309bfb2180c654532ac717562b2b467be28c8f9a',
+    'tareas_api.php' => 'c9aa313a6fa38a94273c9942d3b7f89f51a50b0dcbb661b4ed8f45fbc0d43ab7',
     'tareas_files.php' => '9903440a31e780426ea67270a0bbf4fd00463a94b0153bd3a0412da5e9d3b8a6',
     'tareas_lib.php' => 'f671bcd472b23d578d4743ca2d3121dcedc1e53edd95237efbeef481076cae7f',
     'teams.php' => '249f1931b1861af22527f20ae6be47533db4a6a840db7b993e5cb8a87ee1625d',
@@ -476,7 +476,7 @@ return array (
     'trabajo/builder.js' => 'a24653daaca2f6cd05bbdc0f352b87497892ade7432763bbc6d2f53940592688',
     'trabajo/builder.php' => '9fec1bac54c91b1c39e193f8b704908d870479317f106c602159d3e94ec297da',
     'trabajo/cron.php' => '0d85ebbcb3286c92a53b4bf2b1cea1a4df281c0d3d5dc1d83299e7584f27e41f',
-    'trabajo/entrega_lib.php' => 'e34c0f798daca9ed54a746caa18e24445494a34d67d69d40317899fe7ba34d7c',
+    'trabajo/entrega_lib.php' => 'c94a30d3995f5ec0275cc0dc4636e5ddde84f0207bda94205001a38703df2041',
     'trabajo/estimate_lib.php' => 'd9bd2421b9e9489da01926a3b8700e17407adfb378cd8631067e5f2d86a389c0',
     'trabajo/form_editors.js' => '125a7fd9212e3bae1514f1243f6d0a48e571b80149bc896730d399d1b0e30be7',
     'trabajo/form_lib.php' => 'ab4e86f8d367998e30f7474fecb20a4de2cbf4733768e47f9a479b0ac7c11233',
