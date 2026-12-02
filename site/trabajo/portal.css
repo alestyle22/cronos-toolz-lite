@@ -539,3 +539,4 @@ body.pt-noscroll{overflow:hidden}
 .pt-subs{margin-bottom:22px}
 .pt-subs .pt-dept-bn{height:64px}
 @media (max-width:640px){.pt-fitem.pt-subrow{flex-wrap:wrap}.pt-fitem.pt-subrow .m{flex:1 1 calc(100% - 60px);min-width:0}.pt-fitem.pt-subrow .wk-btn{flex:1 1 0;justify-content:center}}
+.pt-ro{display:flex;align-items:center;gap:8px;margin:12px 0 0;padding:10px 14px;border-radius:10px;font-size:13px;color:var(--g7-text-2);background:var(--g7-bg-3);border:1px dashed var(--g7-border-2)}

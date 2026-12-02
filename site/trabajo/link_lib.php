@@ -125,8 +125,14 @@ function wk_tk_set(PDO $db, int $id, array $f): void {
     if (!$f) return;
     $f = wk_tk_due_sync($db, $id, $f);
     $f['updated_at'] = $f['updated_at'] ?? tk_now();
+    $auOld = (isset($f['status']) || array_key_exists('assignee_id', $f)) && function_exists('g7_emit') ? wk_tk_row($db, $id) : null;   // para Automatizaciones
     $db->prepare('UPDATE g7_wk_tickets SET ' . implode(', ', array_map(fn($k) => "$k = ?", array_keys($f))) . ' WHERE id = ?')->execute([...array_values($f), $id]);
     if (function_exists('pt_on_ticket_set')) pt_on_ticket_set($db, $id, $f);   // etapa del portal y carga por día (portal_lib.php)
+    if ($auOld) {
+        $c = $GLOBALS['ctx'] ?? null; $who = is_array($c) && !empty($c['id']) ? (int)$c['id'] : null;   // en algunos módulos ctx es una función
+        if (isset($f['status']) && $f['status'] !== $auOld['status']) g7_emit('ticket.status', ['ticket_id' => $id, 'estado_anterior' => $auOld['status'], 'autor' => $who]);
+        if (array_key_exists('assignee_id', $f) && (int)$f['assignee_id'] !== (int)$auOld['assignee_id'] && $f['assignee_id']) g7_emit('ticket.assigned', ['ticket_id' => $id, 'autor' => $who]);
+    }
 }
 /** Plazos de un ticket según su categoría y prioridad, contados desde que se abrió más el tiempo en pausa. */
 function wk_tk_dues(PDO $db, array $t, string $priority): ?array {
@@ -279,6 +285,8 @@ function wk_tk_from_task(PDO $db, int $taskId, ?int $by): void {
 }
 
 /** La tarea sigue a su ticket: título, prioridad, responsable (suma al nuevo; saca al anterior si se pasa $prevAssignee), terminada y plazo. */
+/** Nombre de una columna sin acentos y en minúsculas (para reconocer "En curso", "En progreso", "Esperando"…). */
+function wk_tk_norm(string $s): string { return strtr(mb_strtolower(trim($s)), ['á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u', 'ñ' => 'n']); }
 function wk_task_from_tk(PDO $db, int $ticketId, ?int $by, ?int $prevAssignee = null): void {
     $t = wk_tk_row($db, $ticketId);
     if (!$t || !$t['task_id'] || wk_link_busy()) return;
@@ -301,6 +309,15 @@ function wk_task_from_tk(PDO $db, int $ticketId, ?int $by, ?int $prevAssignee = 
         $openSt = array_values(array_filter($sts, fn($s) => empty($s['done'])));
         $pick = $t['status'] === 'abierto' ? ($openSt[0] ?? null) : ($openSt[1] ?? $openSt[0] ?? null);
         if ($pick) { $f['status'] = $pick['id']; $f['completed_at'] = null; }
+    } elseif (!$closed && in_array($t['status'], ['en_curso', 'esperando'], true)) {
+        // Ticket en curso (o esperando respuesta) con la tarea todavía en una columna anterior: la tarea avanza a la columna que corresponde.
+        // Solo hacia adelante: si alguien ya la movió más allá (p. ej. "En revisión"), se respeta.
+        $openSt = array_values(array_filter($sts, fn($s) => empty($s['done'])));
+        $idx = array_search($x['status'], array_column($openSt, 'id'), true);
+        $find = fn(string $re) => array_keys(array_filter($openSt, fn($s) => preg_match($re, wk_tk_norm((string)$s['name']))))[0] ?? null;
+        $want = $t['status'] === 'en_curso' ? ($find('/(en curso|curso|progreso|haciendo|trabajando|doing|in progress|desarrollo|produccion)/') ?? (count($openSt) > 1 ? 1 : null))
+              : ($find('/(espera|esperando|bloquead|pausa|waiting|on hold)/') ?? null);
+        if ($want !== null && ($idx === false || $idx < $want)) $f['status'] = $openSt[$want]['id'];
     }
     if (isset($f['status'])) {
         $max = $db->prepare('SELECT COALESCE(MAX(position), 0) FROM g7_tasks WHERE status = ?'); $max->execute([$f['status']]);
@@ -350,6 +367,7 @@ function wk_tk_post(PDO $db, array $t, int $uid, string $body, bool $internal, b
     $now = tk_now();
     $db->prepare("INSERT INTO g7_wk_ticket_msgs (ticket_id, user_id, body, internal, kind, created_at, comment_id) VALUES (?, ?, ?, ?, 'msg', ?, ?)")->execute([(int)$t['id'], $uid, $body, $internal ? 1 : 0, $now, $commentId]);
     $mid = (int)$db->lastInsertId();
+    if (!$internal) if (function_exists('g7_emit')) g7_emit('ticket.replied', ['ticket_id' => (int)$t['id'], 'autor' => $uid, 'texto' => mb_substr($body, 0, 1000), 'de_quien_pidio' => $uid === (int)$t['requester_id']]);
     $up = [];
     $isReq = $uid === (int)$t['requester_id'];
     if (!$internal && !$isReq && $agent && !$t['first_response_at']) $up['first_response_at'] = $now;

@@ -469,6 +469,7 @@ body{background:var(--g7-bg);color:var(--g7-text);font-family:var(--g7-font);min
 <?php endif; ?>
     <div class="adm-nav-sep">Datos y registros</div>
     <button class="adm-nav-item" data-sec="content" data-on-click="admShow" data-click-1="s:content" data-click-2="this"><i class="fa-solid fa-layer-group"></i> Contenido</button>
+    <?php if (is_file(__DIR__ . '/importar/index.php')): /* Importar de Trello, Asana, ClickUp, Jira, Monday, Notion o Excel (IMPORTAR.md) */ ?><a class="adm-nav-item" href="/toolz/importar/" style="text-decoration:none"><i class="fa-solid fa-file-import"></i> Importar</a><?php endif; ?>
 <?php if (g7_super_ok((int)$currentUser['id'])): ?>
     <button class="adm-nav-item" data-sec="audit" data-on-click="admShow" data-click-1="s:audit" data-click-2="this"><i class="fa-solid fa-clipboard-check"></i> Auditoría</button>
 <?php endif; ?>

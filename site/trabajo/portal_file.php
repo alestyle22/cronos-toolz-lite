@@ -33,11 +33,25 @@ $collab = $t && !$agent && function_exists('wk_tkc_is') && wk_tkc_is($db, (int)$
 if (!$t || (!$agent && !$req && !$collab) || ((int)$f['internal'] && !$agent)) { http_response_code(404); exit('No existe'); }
 $path = "$dir/" . (int)$f['ticket_id'] . '/' . $f['token'] . '.' . $f['ext'];
 if (!is_file($path)) { http_response_code(404); exit('El archivo ya no está'); }
-$inline = in_array($f['ext'], ['png', 'jpg', 'jpeg', 'webp', 'gif', 'pdf'], true) && !isset($_GET['dl']);
-$mime = ['png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'webp' => 'image/webp', 'gif' => 'image/gif', 'pdf' => 'application/pdf'][$f['ext']] ?? 'application/octet-stream';
+// Imágenes, PDF, video y audio se muestran en la página (el video y el audio con pedidos por rango, para poder adelantar); el resto se descarga
+$media = ['mp4' => 'video/mp4', 'mov' => 'video/quicktime', 'webm' => 'video/webm', 'mp3' => 'audio/mpeg', 'wav' => 'audio/wav'];
+$inline = in_array($f['ext'], ['png', 'jpg', 'jpeg', 'webp', 'gif', 'pdf'], true) || isset($media[$f['ext']]);
+if (isset($_GET['dl'])) $inline = false;
+$mime = (['png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'webp' => 'image/webp', 'gif' => 'image/gif', 'pdf' => 'application/pdf'] + $media)[$f['ext']] ?? 'application/octet-stream';
+$size = (int)filesize($path); $start = 0; $end = $size - 1;
 header('Content-Type: ' . $mime);
-header('Content-Length: ' . filesize($path));
 header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . "; filename*=UTF-8''" . rawurlencode($f['name']));
-header('Content-Security-Policy: sandbox; default-src \'none\'; img-src \'self\'; style-src \'unsafe-inline\'');
+header('Content-Security-Policy: sandbox; default-src \'none\'; img-src \'self\'; media-src \'self\'; style-src \'unsafe-inline\'');
 header('Cache-Control: private, no-store');
-readfile($path);
+header('Accept-Ranges: bytes');
+if ($inline && isset($media[$f['ext']]) && preg_match('/^bytes=(\d*)-(\d*)$/', (string)($_SERVER['HTTP_RANGE'] ?? ''), $m) && ($m[1] !== '' || $m[2] !== '')) {
+    if ($m[1] === '') { $start = max(0, $size - (int)$m[2]); } else { $start = (int)$m[1]; if ($m[2] !== '') $end = min($end, (int)$m[2]); }
+    if ($start > $end || $start >= $size) { http_response_code(416); header("Content-Range: bytes */$size"); exit; }
+    http_response_code(206);
+    header("Content-Range: bytes $start-$end/$size");
+}
+header('Content-Length: ' . ($end - $start + 1));
+if ($start === 0 && $end === $size - 1) { readfile($path); exit; }
+$fh = fopen($path, 'rb'); fseek($fh, $start); $left = $end - $start + 1;
+while ($left > 0 && !feof($fh)) { $chunk = fread($fh, (int)min(262144, $left)); echo $chunk; $left -= strlen($chunk); flush(); }
+fclose($fh);

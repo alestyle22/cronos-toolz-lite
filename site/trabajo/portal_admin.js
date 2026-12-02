@@ -230,6 +230,9 @@ function ptCfgGeneral(B, r, reload) {
       <div id="g-req-t" class="pt-checks"${d.visibility === 'teams' ? '' : ' hidden'}>${teams.map(t => `<label><input type="checkbox" value="${t.id}"${d.requesters.teams.includes(t.id) ? ' checked' : ''}>${esc(t.name)}</label>`).join('')}</div>
       <div id="g-req-p" class="pt-checks"${d.visibility === 'people' ? '' : ' hidden'}>${PT.boot.people.map(p => `<label><input type="checkbox" value="${p.id}"${d.requesters.users.includes(p.id) ? ' checked' : ''}>${esc(p.name)}</label>`).join('')}</div>
       <p class="pt-muted">La gente del departamento y administración siempre pueden pedir.</p></div>
+    <div class="wk-card"><h3>Quién ve sus tickets</h3>
+      <div class="pt-radios">${[['', 'Como la configuración general', r.tk_private_default ? 'Hoy: privados' : 'Hoy: públicos'], ['private', 'Privados', 'Solo el departamento y la gente vinculada al ticket'], ['public', 'Públicos', 'Cualquier persona los puede abrir para leerlos']].map(([k, l, s]) => `<label class="pt-radio${(d.tk_privacy || '') === k ? ' on' : ''}"><input type="radio" name="g-priv" value="${k}"${(d.tk_privacy || '') === k ? ' checked' : ''}><b>${l}</b><small>${s}</small></label>`).join('')}</div>
+      <p class="pt-muted">Vinculados: quien lo pidió, el responsable, los colaboradores, quien aprueba y la gente de su tarea. Los avisos les llegan solo a ellos (y al departamento mientras no tenga responsable). En los públicos, los de otros departamentos leen sin notas internas ni cambios.</p></div>
     ${r.moves ? `<div class="wk-card"><h3>Depende de</h3><select class="wk-in" id="g-par"><option value="0">Ninguno (departamento de primer nivel)</option>${r.moves.map(t => `<option value="${t.id}"${t.id === d.parent_id ? ' selected' : ''}>${esc(t.path)}</option>`).join('')}</select>
       <p class="pt-muted">Si lo ponés dentro de otro, pasa a ser su subdepartamento: la jefatura de arriba también lo administra. Su configuración y sus formularios no cambian.</p></div>` : ''}
     <div class="wk-card"><h3>Cómo se atiende</h3>
@@ -239,12 +242,13 @@ function ptCfgGeneral(B, r, reload) {
       <div class="pt-2c"><div><label class="pt-lbl">Unidad</label><select class="wk-in" id="g-unit"><option value="h"${d.est_unit === 'h' ? ' selected' : ''}>Horas</option><option value="min"${d.est_unit === 'min' ? ' selected' : ''}>Minutos</option></select></div><div><label class="pt-lbl">Orden en el portal</label><input class="wk-in" type="number" id="g-pos" value="${d.position}" min="0" max="999"></div></div></div>
     <div class="pt-save"><button type="button" class="pt-btn primary" id="g-save"><i class="fa-solid fa-check"></i> Guardar</button></div>`;
   ptBindPickers(B, st);
-  B.querySelectorAll('[name=g-vis]').forEach(x => x.addEventListener('change', () => { $('g-req-t').hidden = x.value !== 'teams'; $('g-req-p').hidden = x.value !== 'people'; B.querySelectorAll('.pt-radio').forEach(l => l.classList.toggle('on', l.contains(x) && x.checked)); }));
+  B.querySelectorAll('[name=g-priv]').forEach(x => x.addEventListener('change', () => B.querySelectorAll('[name=g-priv]').forEach(y => y.closest('.pt-radio').classList.toggle('on', y.checked))));
+  B.querySelectorAll('[name=g-vis]').forEach(x => x.addEventListener('change', () => { $('g-req-t').hidden = x.value !== 'teams'; $('g-req-p').hidden = x.value !== 'people'; B.querySelectorAll('[name=g-vis]').forEach(y => y.closest('.pt-radio').classList.toggle('on', y.checked)); }));
   $('g-bnf').addEventListener('change', async e => { const f = e.target.files[0]; if (!f) return; try { const n = await ptImgUp(f, r.dept.id); st.banner = n; $('g-bn').style.backgroundImage = `url('portal_file.php?img=${n}')`; $('g-bn').textContent = ''; } catch (er) { toast(er.message, true); } });
   $('g-bnx')?.addEventListener('click', () => { st.banner = ''; $('g-bn').style.backgroundImage = ''; $('g-bn').textContent = 'Sin banner'; });
   $('g-save').addEventListener('click', async () => {
     const vis = B.querySelector('[name=g-vis]:checked').value;
-    if (await ptSave(B, r.dept.id, { name: $('g-name').value, portal_on: $('g-on').checked, description: $('g-desc').value, icon: st.icon, color: st.color, banner: st.banner, visibility: vis,
+    if (await ptSave(B, r.dept.id, { name: $('g-name').value, portal_on: $('g-on').checked, description: $('g-desc').value, icon: st.icon, color: st.color, banner: st.banner, visibility: vis, tk_privacy: B.querySelector('[name=g-priv]:checked')?.value ?? '',
       requesters: { teams: [...$('g-req-t').querySelectorAll('input:checked')].map(x => +x.value), users: [...$('g-req-p').querySelectorAll('input:checked')].map(x => +x.value) },
       approval: $('g-appr').checked, auto_assign: $('g-auto').checked, show_estimate: $('g-est').checked, est_unit: $('g-unit').value, position: +$('g-pos').value, ...($('g-par') ? { parent_id: +$('g-par').value } : {}) })) { PT.boot = null; reload(); }
   });

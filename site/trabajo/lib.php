@@ -507,6 +507,71 @@ function wk_tk_is_agent(PDO $db, array $ctx, array $t): bool {
 /** Departamentos que atiende alguien (null = todos). */
 function wk_agent_teams(array $ctx): ?array { return $ctx['all'] ? null : $ctx['teams']; }
 
+// ── Privacidad de los tickets entre departamentos ─────────────────────────────
+// Privados (de fábrica): cada persona ve los tickets de su departamento y los que la vinculan (los pidió, es responsable,
+// colaboradora, aprobadora o está en la tarea del ticket). Públicos: cualquiera los puede abrir para leer (sin notas internas
+// ni cambios). La regla general está en g7_config 'work_tk_private' ('1' privados, '0' públicos) y cada departamento puede
+// elegir otra en g7_wk_dept.tk_privacy ('' = la general, 'private', 'public'). Los avisos no cambian: solo a la gente vinculada.
+
+/** ¿Los tickets son privados por regla general? */
+function wk_tk_private_default(PDO $db): bool {
+    $q = $db->query("SELECT cfg_value FROM g7_config WHERE cfg_key = 'work_tk_private'");
+    $v = $q ? $q->fetchColumn() : false;
+    return $v === false || (string)$v !== '0';
+}
+/** Elección de cada departamento: [team_id => 'private'|'public'|''] (sin columna todavía: todos con la general). */
+function wk_tk_privacy_map(PDO $db): array {
+    static $cache = null;
+    if ($cache !== null) return $cache;
+    $cache = [];
+    try {
+        try { $rows = $db->query('SELECT team_id, tk_privacy FROM g7_wk_dept')->fetchAll(PDO::FETCH_ASSOC); }
+        catch (Throwable $e) {   // instalación anterior: la columna se crea la primera vez (sin tabla del portal no hay nada que elegir)
+            $db->exec("ALTER TABLE g7_wk_dept ADD COLUMN IF NOT EXISTS tk_privacy VARCHAR(10) NOT NULL DEFAULT ''");
+            $rows = $db->query('SELECT team_id, tk_privacy FROM g7_wk_dept')->fetchAll(PDO::FETCH_ASSOC);
+        }
+        foreach ($rows as $r) $cache[(int)$r['team_id']] = (string)$r['tk_privacy'];
+    } catch (Throwable $e) {}
+    return $cache;
+}
+/** ¿Los tickets de este departamento son públicos? (null = sin departamento: sigue la regla general) */
+function wk_tk_team_public(PDO $db, ?int $teamId): bool {
+    $own = $teamId ? (wk_tk_privacy_map($db)[$teamId] ?? '') : '';
+    if ($own === 'public') return true;
+    if ($own === 'private') return false;
+    return !wk_tk_private_default($db);
+}
+/** ¿Esta persona está vinculada al ticket? (lo pidió, responsable, aprobador, colaborador o en su tarea) */
+function wk_tk_linked(PDO $db, array $ctx, array $t): bool {
+    $u = (int)$ctx['id'];
+    foreach (['requester_id', 'assignee_id', 'approver_id'] as $k) if (!empty($t[$k]) && (int)$t[$k] === $u) return true;
+    try { $q = $db->prepare('SELECT 1 FROM g7_wk_ticket_collabs WHERE ticket_id = ? AND user_id = ?'); $q->execute([(int)$t['id'], $u]); if ($q->fetchColumn()) return true; } catch (Throwable $e) {}
+    if (!empty($t['task_id'])) { $q = $db->prepare('SELECT 1 FROM g7_task_assignees WHERE task_id = ? AND user_id = ?'); $q->execute([(int)$t['task_id'], $u]); if ($q->fetchColumn()) return true; }
+    return false;
+}
+/**
+ * Condición SQL (tickets con alias t, solo números) de los tickets que alguien ve en las listas. null = todos (admin/director).
+ * Su departamento (y los subdepartamentos que dirige), los departamentos con tickets públicos y los tickets que lo vinculan.
+ * $linkedOnly: solo los que lo vinculan (Mis tickets de quien no atiende ningún departamento).
+ */
+function wk_tk_scope_sql(PDO $db, array $ctx, bool $linkedOnly = false): ?string {
+    if ($ctx['all'] && !$linkedOnly) return null;
+    $u = (int)$ctx['id'];
+    $teams = $linkedOnly ? [] : array_merge($ctx['teams'], $ctx['lead']);
+    $pub = [];
+    if (!$linkedOnly) foreach ($db->query('SELECT id FROM g7_teams')->fetchAll(PDO::FETCH_COLUMN) as $id) if (wk_tk_team_public($db, (int)$id)) $pub[] = (int)$id;
+    $or = [];
+    if ($teams || $pub) $or[] = 't.team_id IN (' . wk_ints(array_merge($teams, $pub)) . ')';
+    if (!$linkedOnly && !wk_tk_private_default($db)) $or[] = 't.team_id IS NULL';                  // sin departamento: la regla general
+    $or[] = "t.requester_id = $u"; $or[] = "t.assignee_id = $u";
+    static $hasApprover = null;
+    if ($hasApprover === null) { try { $hasApprover = (bool)$db->query("SHOW COLUMNS FROM g7_wk_tickets LIKE 'approver_id'")->fetch(); } catch (Throwable $e) { $hasApprover = false; } }
+    if ($hasApprover) $or[] = "t.approver_id = $u";
+    try { $db->query('SELECT 1 FROM g7_wk_ticket_collabs LIMIT 0'); $or[] = "t.id IN (SELECT ticket_id FROM g7_wk_ticket_collabs WHERE user_id = $u)"; } catch (Throwable $e) {}
+    $or[] = "t.task_id IN (SELECT task_id FROM g7_task_assignees WHERE user_id = $u)";
+    return '(' . implode(' OR ', $or) . ')';
+}
+
 /** Aviso en la campana (tipos wk_req / wk_tk; target_id = solicitud o ticket). Nunca a quien hizo la acción. */
 function wk_notify(PDO $db, string $type, array $users, int $target, ?int $from, string $body): void {
     $users = array_values(array_unique(array_filter(array_map('intval', $users), fn($u) => $u > 0 && $u !== (int)$from)));
@@ -562,6 +627,18 @@ function wk_sla_for(PDO $db, ?int $catId, string $priority): ?array {
  * Revisa los SLA vencidos (como mucho cada 5 minutos, cuando alguien usa Gestión de trabajo, o desde trabajo/cron.php):
  * primera respuesta vencida → avisa al asignado y a los jefes; resolución vencida → escala (nivel 1) y avisa a los jefes.
  */
+/** Escalamiento automático: on (de fábrica sí), on_what 'resolution' | 'response' (qué plazo cuenta) y after_min (cuánto después de vencido). */
+function wk_tk_esc_cfg(PDO $db): array {
+    $g = function (string $k, string $d) use ($db) { $q = $db->prepare('SELECT cfg_value FROM g7_config WHERE cfg_key = ?'); $q->execute([$k]); $v = $q->fetchColumn(); return $v === false ? $d : (string)$v; };
+    $w = $g('work_tk_esc_on_what', 'resolution');
+    return ['on' => $g('work_tk_esc_on', '1') !== '0', 'on_what' => $w === 'response' ? 'response' : 'resolution', 'after_min' => max(0, min(43200, (int)$g('work_tk_esc_after_min', '0')))];
+}
+/** "2 horas", "1 día y 4 horas"… para el registro del ticket. */
+function wk_tk_esc_label(int $min): string {
+    $d = intdiv($min, 1440); $h = intdiv($min % 1440, 60); $m = $min % 60; $p = [];
+    if ($d) $p[] = $d . ($d === 1 ? ' día' : ' días'); if ($h) $p[] = $h . ($h === 1 ? ' hora' : ' horas'); if ($m) $p[] = $m . ' min';
+    return implode(' y ', $p) ?: '0 min';
+}
 function wk_sla_sweep(PDO $db, bool $force = false): void {
     try {
         $last = (int)$db->query("SELECT cfg_value FROM g7_config WHERE cfg_key = 'work_sla_at'")->fetchColumn();
@@ -584,11 +661,26 @@ function wk_sla_sweep(PDO $db, bool $force = false): void {
             }
             if ($t['resolution_due'] < $now && !($flags & 2)) {
                 $flags |= 2;
-                $db->prepare('UPDATE g7_wk_tickets SET escalated = GREATEST(escalated, 1), escalated_at = COALESCE(escalated_at, ?) WHERE id = ?')->execute([$now, $id]);
-                $log->execute([$id, 'Se venció el plazo de resolución: el ticket se escaló a los jefes del departamento.', $now]);
-                wk_tk_notify($db, 'tk_breach', array_merge($leads, $t['assignee_id'] ? [(int)$t['assignee_id']] : []), $t, null, 'Se venció el plazo de resolución: se escaló a los jefes del departamento.');
+                $log->execute([$id, 'Se venció el plazo de resolución.', $now]);
+                wk_tk_notify($db, 'tk_breach', array_merge($leads, $t['assignee_id'] ? [(int)$t['assignee_id']] : []), $t, null, 'Se venció el plazo de resolución.');
             }
             $db->prepare('UPDATE g7_wk_tickets SET breach_flags = ? WHERE id = ?')->execute([$flags, $id]);
+        }
+        // Escalamiento automático (Tickets › Configuración): si se escala, con qué plazo y cuánto después de vencido
+        $esc = wk_tk_esc_cfg($db);
+        if ($esc['on']) {
+            $lim = date('Y-m-d H:i:s', strtotime($now) - $esc['after_min'] * 60);
+            $cond = $esc['on_what'] === 'response' ? "first_response_at IS NULL AND first_response_due < '$lim'" : "resolution_due < '$lim'";
+            $rows = $db->query("SELECT * FROM g7_wk_tickets WHERE status IN ('abierto', 'en_curso') AND origin <> 'tarea' AND paused_at IS NULL AND escalated = 0 AND $cond")->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($rows as $t) {
+                $id = (int)$t['id'];
+                $db->prepare('UPDATE g7_wk_tickets SET escalated = 1, escalated_at = ? WHERE id = ? AND escalated = 0')->execute([$now, $id]);
+                $what = $esc['on_what'] === 'response' ? 'Sin primera respuesta' : 'Sin resolver';
+                $txt = $what . ($esc['after_min'] ? ' ' . wk_tk_esc_label($esc['after_min']) . ' después del plazo' : ' al vencer el plazo') . ': se escaló a los jefes del departamento.';
+                $log->execute([$id, $txt, $now]);
+                $leads = wk_team_people($db, $t['team_id'] ? (int)$t['team_id'] : null, true);
+                wk_tk_notify($db, 'tk_breach', array_merge($leads, $t['assignee_id'] ? [(int)$t['assignee_id']] : []), $t, null, $txt);
+            }
         }
         wk_tk_warn($db);   // por vencer y resumen diario
         $db->query("SELECT RELEASE_LOCK('wk_sla')");
@@ -811,6 +903,14 @@ function wk_task_events(PDO $db, ?array $old, array $new, array $added = [], ?in
         wk_run_task_done($db, $id);
     }
     wk_tk_on_task($db, $old, $id, $by);   // su ticket se pone al día (o nace, si la tarea es nueva)
+    // Automatizaciones de toda la plataforma (AUTOMATIZACIONES.md)
+    if (function_exists('g7_emit')) {
+        $ev = ['tarea_id' => $id, 'autor' => $by];
+        if (!$old) g7_emit('task.created', $ev);
+        elseif ($old['status'] !== $new['status']) g7_emit('task.status', $ev + ['estado_anterior' => $old['status']]);
+        if ($added) g7_emit('task.assigned', $ev + ['asignados' => array_values(array_map('intval', $added))]);
+        if ((!$old || !$old['completed_at']) && !empty($new['completed_at'])) g7_emit('task.done', $ev);
+    }
 }
 
 // ── Procesos ─────────────────────────────────────────────────
@@ -910,6 +1010,7 @@ function wk_create_ticket(PDO $db, int $uid, int $catId, string $priority, strin
     wk_tk_notify($db, 'tk_new', wk_team_people($db, $c['team_id'] ? (int)$c['team_id'] : null), $t, $uid, mb_substr($desc, 0, 200));
     // Respuesta automática del área (trabajo/tk_canned_lib.php); si falla, el ticket igual queda creado
     try { require_once __DIR__ . '/tk_canned_lib.php'; tk_autoreply_send($db, $id); } catch (Throwable $e) {}
+    if (function_exists('g7_emit')) g7_emit('ticket.created', ['ticket_id' => $id, 'autor' => $uid]);
     return $id;
 }
 

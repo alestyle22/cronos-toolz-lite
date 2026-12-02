@@ -35,6 +35,11 @@
     + '.g7r-btn.pri{background:var(--g7-accent);border-color:var(--g7-accent);color:#000}.g7r-btn:disabled{opacity:.5;cursor:not-allowed}'
     + '.g7r-stars{color:#f59e0b;letter-spacing:1px;white-space:nowrap}.g7r-stars .off{color:var(--g7-bg-5,#555)}'
     + '.g7r-ro .g7r-row>b{font-size:13px}.g7r-cm{margin-top:10px;font-size:13px;color:var(--g7-text-2,#ccc);background:var(--g7-bg-3,#1a1a1d);border-radius:10px;padding:10px 12px;white-space:pre-wrap}'
+    + '.g7r-kd-p{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}.g7r-kd-p button{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--g7-border-3,#333);background:var(--g7-bg-3,#1a1a1d);color:inherit;border-radius:999px;padding:4px 12px 4px 4px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}'
+    + '.g7r-kd-p button.on{border-color:var(--g7-accent);background:rgba(var(--g7-accent-rgb,255,102,0),.14)}.g7r-kd-p img,.g7r-kd-p i{width:24px;height:24px;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:var(--g7-bg-5,#333);font-style:normal;font-size:11px}'
+    + '.g7r-kd-c{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:6px}.g7r-kd-c button{display:flex;flex-direction:column;align-items:center;gap:3px;border:1px solid var(--g7-border-3,#333);background:var(--g7-bg-3,#1a1a1d);color:inherit;border-radius:12px;padding:9px 6px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:transform .12s}'
+    + '.g7r-kd-c button b{font-size:22px;line-height:1}.g7r-kd-c button.on{border-color:var(--g7-accent);background:rgba(var(--g7-accent-rgb,255,102,0),.14)}.g7r-kd-c button:hover{transform:translateY(-1px)}'
+    + '.g7r-kd-pv{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13px;color:var(--g7-text-2,#ccc);cursor:pointer}.g7r-kd-hero{font-size:34px;line-height:1;margin-bottom:6px}'
     + '@keyframes g7rIn{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}'
     + '@media (prefers-reduced-motion:reduce){.g7r-in{animation:none}.g7r-st button{transition:none}}';
   function ensureCss() { if (document.getElementById('g7r-css')) return; var s = document.createElement('style'); s.id = 'g7r-css'; s.textContent = css; document.head.appendChild(s); }
@@ -102,10 +107,42 @@
         var scores = {}; r.criteria.forEach(function (c) { scores[c.id] = val['c' + c.id]; });
         go.disabled = true;
         api('ev_save', { id: id, stars: val.g, scores: scores, comment: d.querySelector('.g7r-ta').value })
-          .then(function (x) { d._shut(); if (o.onDone) o.onDone(x.rating); })
+          .then(function (x) {
+            d._shut();
+            if (x.kudos && x.kudos.people && x.kudos.people.length) kudos(id, r, x.kudos, function () { if (o.onDone) o.onDone(x.rating); });
+            else if (o.onDone) o.onDone(x.rating);
+          })
           .catch(function (e) { d.querySelector('.g7r-err').textContent = e.message; go.disabled = false; });
       });
     }).catch(function (e) { alert(e.message); });
+  }
+
+  /** 5 estrellas: ofrecer un reconocimiento (kudos) a quien lo atendió. done() se llama siempre, lo deje o no. */
+  function kudos(id, r, k, done) {
+    var sel = { to: k.people[0].id, badge: '' };
+    var av = function (p) { return p.avatar ? '<img src="' + esc(p.avatar) + '" alt="">' : '<i>' + esc((p.name || '?').slice(0, 1).toUpperCase()) + '</i>'; };
+    var d = dlg('<div class="g7r-kd-hero" aria-hidden="true">🌟</div><h3>¡Excelente! ¿Le dejás un reconocimiento?</h3><p class="g7r-sub">'
+      + esc(k.people.length > 1 ? 'Elegí a quién y en qué se lució. Lo va a ver en Comunidad.' : 'A ' + k.people[0].name + ' le va a llegar y queda en Comunidad.') + '</p>'
+      + (k.people.length > 1 ? '<div class="g7r-kd-p" role="radiogroup" aria-label="A quién">' + k.people.map(function (p, i) { return '<button type="button" role="radio" aria-checked="' + (i ? 'false' : 'true') + '" data-to="' + p.id + '"' + (i ? '' : ' class="on"') + '>' + av(p) + esc(p.name) + '</button>'; }).join('') + '</div>' : '')
+      + '<div class="g7r-kd-c" role="radiogroup" aria-label="Reconocimiento">' + k.cats.map(function (c) { return '<button type="button" role="radio" aria-checked="false" data-b="' + esc(c.key) + '"><b>' + esc(c.emoji) + '</b>' + esc(c.label) + '</button>'; }).join('') + '</div>'
+      + '<textarea class="g7r-ta" maxlength="280" aria-label="Mensaje">' + esc(k.message || '') + '</textarea>'
+      + (k.private ? '<label class="g7r-kd-pv"><input type="checkbox" data-pv> Privado: solo lo ve esa persona</label>' : '')
+      + '<div class="g7r-err" role="alert"></div><div class="g7r-act"><button class="g7r-btn" type="button" data-no>Ahora no</button><button class="g7r-btn pri" type="button" data-go disabled>Enviar reconocimiento</button></div>');
+    d._onShut(done);
+    var go = d.querySelector('[data-go]');
+    d.addEventListener('click', function (e) {
+      var p = e.target.closest('[data-to]'), b = e.target.closest('[data-b]');
+      if (p) { sel.to = +p.getAttribute('data-to'); d.querySelectorAll('[data-to]').forEach(function (x) { x.classList.toggle('on', x === p); x.setAttribute('aria-checked', x === p ? 'true' : 'false'); }); }
+      if (b) { sel.badge = b.getAttribute('data-b'); d.querySelectorAll('[data-b]').forEach(function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b ? 'true' : 'false'); }); go.disabled = false; }
+    });
+    d.querySelector('[data-no]').addEventListener('click', function () { d._shut(); });
+    go.addEventListener('click', function () {
+      var pv = d.querySelector('[data-pv]');
+      go.disabled = true;
+      api('ev_kudos', { id: id, to: sel.to, badge: sel.badge, message: d.querySelector('.g7r-ta').value, private: !!(pv && pv.checked) })
+        .then(function () { d._shut(); if (window.toast) try { window.toast('¡Reconocimiento enviado! 🌟'); } catch (e) {} })
+        .catch(function (e) { d.querySelector('.g7r-err').textContent = e.message; go.disabled = false; });
+    });
   }
 
   function approve(id, o) {

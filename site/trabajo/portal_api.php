@@ -132,15 +132,17 @@ function pa_calc(PDO $db, array $cfg, array $f, array $v, array $d, array $ans):
 }
 
 /** Ticket del portal que alguien puede ver. Devuelve el ticket con 'agent', 'manage', 'is_req'. */
-function pa_ticket(PDO $db, array $ctx, int $id): array {
+/** $read = solo para leer: si el departamento tiene los tickets públicos, cualquiera la abre en modo lectura (lib.php wk_tk_team_public). */
+function pa_ticket(PDO $db, array $ctx, int $id, bool $read = false): array {
     $t = wk_tk_row($db, $id);
     if (!$t) pa_fail('Esa solicitud no existe', 404);
     $team = $t['team_id'] ? (int)$t['team_id'] : null;
     $agent = wk_tk_is_agent($db, $ctx, $t);   // misma regla que Trabajo (lib.php)
     $collab = !$agent && function_exists('wk_tkc_is') && wk_tkc_is($db, $id, $ctx['id']);
     $isReq = (int)$t['requester_id'] === $ctx['id'];
-    if (!$agent && !$isReq && !$collab) pa_fail('Esa solicitud no existe', 404);
-    $t['agent'] = $agent; $t['is_req'] = $isReq; $t['collab'] = $collab;
+    $viewer = false;
+    if (!$agent && !$isReq && !$collab) { if (!$read || !wk_tk_team_public($db, $team)) pa_fail('Esa solicitud no existe', 404); $viewer = true; }
+    $t['agent'] = $agent; $t['is_req'] = $isReq; $t['collab'] = $collab; $t['viewer'] = $viewer;
     $t['manage'] = $team ? pt_can_manage($db, $ctx, $team) : $ctx['all'];
     return $t;
 }
@@ -463,7 +465,7 @@ case 'tickets':
     if ($scope === 'mine') { $w[] = 't.requester_id = ?'; $a[] = $uid; }
     elseif ($scope === 'assigned') { $w[] = 't.assignee_id = ?'; $a[] = $uid; }
     else {
-        if (!$ctx['all']) { $w[] = '(t.team_id IN (' . wk_ints($ctx['teams']) . ') OR t.assignee_id = ? OR t.approver_id = ?)'; $a[] = $uid; $a[] = $uid; }
+        if (($scope = wk_tk_scope_sql($db, $ctx)) !== null) $w[] = $scope;   // su departamento, los públicos y los que lo vinculan (lib.php)
         if ($scope === 'approval') { $w[] = "t.approval = 'pending'"; }
     }
     $w[] = 't.form_version_id IS NOT NULL';   // solo los del portal (los demás siguen en Trabajo › Tickets)
@@ -504,11 +506,11 @@ case 'filters_save':   // filtros guardados de cada persona
     pa_out(['ok' => true, 'filters' => $list]);
 
 case 'ticket':
-    $t = pa_ticket($db, $ctx, (int)($in['id'] ?? 0));
+    $t = pa_ticket($db, $ctx, (int)($in['id'] ?? 0), true);
     $stages = pt_stages($db);
     $out = pa_tk_out($db, $t, $stages['stages']);
     $out['description'] = $t['description'];
-    $out['agent'] = $t['agent']; $out['manage'] = $t['manage']; $out['is_req'] = $t['is_req'];
+    $out['agent'] = $t['agent']; $out['manage'] = $t['manage']; $out['is_req'] = $t['is_req']; $out['readonly'] = $t['viewer'];
     $out['approver_id'] = $t['approver_id'] ? (int)$t['approver_id'] : null;
     $out['task_id'] = $t['task_id'] ? (int)$t['task_id'] : null;
     $out['overload_note'] = $t['overload_note'];
@@ -750,7 +752,7 @@ case 'dept_get':
         foreach (g7_team_tree_sort($db, $db->query('SELECT id, name FROM g7_teams WHERE active = 1')->fetchAll(PDO::FETCH_ASSOC)) as $t)
             if (!g7_team_parent_problem($db, $d['id'], (int)$t['id'])) $moves[] = ['id' => (int)$t['id'], 'path' => $t['path']];
     }
-    pa_out(['dept' => $d, 'role' => $role, 'can_config' => in_array($role, ['admin', 'dept_admin'], true), 'members' => pt_members($db, $d['id']), 'offs' => $offs,
+    pa_out(['dept' => $d, 'role' => $role, 'can_config' => in_array($role, ['admin', 'dept_admin'], true), 'members' => pt_members($db, $d['id']), 'offs' => $offs, 'tk_private_default' => wk_tk_private_default($db),
         'subs' => $subs, 'up' => $up, 'can_sub' => pt_can_sub($db, $ctx, $d['id']), 'can_appoint' => pt_can_appoint($db, $ctx, $d['id']), 'moves' => $moves, 'max_depth' => G7_TEAM_MAX_DEPTH,
         'day_caps' => $q->fetchAll(PDO::FETCH_ASSOC), 'cats' => pa_cats($db, $d['id'], true), 'forms' => $forms, 'autos' => $autos, 'next' => $next,
         'boards' => array_map(fn($b) => ['id' => (int)$b['id'], 'name' => $b['name']], $db->query('SELECT id, name FROM g7_wk_boards WHERE archived = 0 ORDER BY is_default DESC, name')->fetchAll(PDO::FETCH_ASSOC))]);
@@ -758,6 +760,7 @@ case 'dept_get':
 case 'dept_save':
     $d = pa_dept($db, $in['team_id'] ?? 0);
     pa_need_config($db, $ctx, $d['id']);
+    wk_tk_privacy_map($db);   // la columna tk_privacy existe antes de guardar (lib.php)
     $x = (array)($in['dept'] ?? []);
     $int = fn($k, $min, $max, $def) => isset($x[$k]) ? max($min, min($max, (int)$x[$k])) : $def;
     $req = ['teams' => array_values(array_map('intval', (array)($x['requesters']['teams'] ?? $d['requesters']['teams'] ?? []))), 'users' => array_values(array_map('intval', (array)($x['requesters']['users'] ?? $d['requesters']['users'] ?? [])))];
@@ -769,6 +772,7 @@ case 'dept_save':
         'color' => preg_match('/^#[0-9a-f]{6}$/i', (string)($x['color'] ?? '')) ? strtolower($x['color']) : $d['color'],
         'banner' => isset($x['banner']) ? (preg_match('/^[a-f0-9]{32}\.(png|jpg|jpeg|webp)$/', (string)$x['banner']) ? $x['banner'] : '') : $d['banner'],
         'visibility' => in_array($x['visibility'] ?? '', ['all', 'teams', 'people'], true) ? $x['visibility'] : $d['visibility'],
+        'tk_privacy' => array_key_exists('tk_privacy', $x) ? (in_array($x['tk_privacy'], ['private', 'public'], true) ? $x['tk_privacy'] : '') : $d['tk_privacy'],
         'requesters' => json_encode($req), 'hours' => json_encode($hours),
         'cap_day_min' => $int('cap_day_min', 0, 100000, $d['cap_day_min']), 'safety_pct' => $int('safety_pct', 0, 90, $d['safety_pct']), 'reserve_pct' => $int('reserve_pct', 0, 90, $d['reserve_pct']),
         'min_lead_h' => $int('min_lead_h', 0, 24 * 90, $d['min_lead_h']), 'max_lead_d' => $int('max_lead_d', 1, 730, $d['max_lead_d']),

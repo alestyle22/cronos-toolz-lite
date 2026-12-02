@@ -3,7 +3,7 @@
    subtareas, "bloqueada por", inicio y estimado, campos personalizados en la ficha y mover a otro tablero. */
 'use strict';
 
-Object.assign(ACT, { project: 'cambió el proyecto:', start: 'cambió el inicio:', estimate: 'cambió el estimado:', dep: 'agregó "bloqueada por":', dep_del: 'quitó una dependencia', field: 'cambió', board: 'la movió de tablero:' });
+Object.assign(ACT, { project: 'cambió el proyecto:', start: 'cambió el inicio:', estimate: 'cambió el estimado:', dep: 'agregó "bloqueada por":', dep_del: 'quitó una dependencia', field: 'cambió', board: 'la movió de tablero:', imported: 'la importó desde' });
 TK.tsort = { key: '', dir: 1 };
 TK.gz = 'day';
 const fieldsOf = () => TK.fields || [];

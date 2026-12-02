@@ -1216,7 +1216,7 @@ function tkConvHtml(msgs, xt = { label: 'Agencia', icon: 'fa-building', color: '
     const cls = m.internal ? ' int' : ext ? ' ext' : m.user_id === W.me.id ? ' me' : '';
     return out + `<div class="tk-msg${cls}${cont ? ' cont' : ''}">${cont ? '<span class="tk-avsp"></span>' : ext ? `<span class="tk-xav" title="${esc(xt.title)}"><i class="fa-solid ${xt.icon}"></i></span>` : av(u, 32)}
       <div class="bub">${cont ? '' : `<div class="h"><b>${esc(u?.name || ext)}</b>${m.internal ? tkChip('#f59e0b', '<i class="fa-solid fa-lock"></i>Nota interna') : ext ? tkChip(xt.color, `<i class="fa-solid ${xt.icon}"></i>${esc(xt.label)}`) : ''}${sync}</div>`}
-        <div class="t">${tkRich(m.body)}</div><div class="ft">${cont && sync ? sync : ''}<time datetime="${esc(m.created_at)}" title="${esc(m.created_at)}">${hm}</time>${m.user_id === W.me.id && !m.internal ? '<i class="fa-solid fa-check-double" title="Enviado"></i>' : ''}</div></div></div>`;
+        ${(() => { const fs = (W.tkFiles || []).filter(f => f.msg_id === m.id); const auto = fs.length && /^\(adjuntó \d+ archivos?\)$/.test(m.body || ''); return (auto ? '' : `<div class="t">${tkRich(m.body)}</div>`) + tkfHtml(fs); })()}<div class="ft">${cont && sync ? sync : ''}<time datetime="${esc(m.created_at)}" title="${esc(m.created_at)}">${hm}</time>${m.user_id === W.me.id && !m.internal ? '<i class="fa-solid fa-check-double" title="Enviado"></i>' : ''}</div></div></div>`;
   }).join('');
 }
 /** Para escribir: respuesta pública o nota interna; "Enviar" con opciones para cambiar el estado al mismo tiempo. */
@@ -1225,8 +1225,9 @@ function tkReplyBox(agent, help) {
   return `<form class="tk-compose" id="wk-reply">
     ${agent ? `<div class="row top"><div class="tk-seg" role="group" aria-label="Tipo de mensaje"><button type="button" class="on" data-mode="pub"><i class="fa-solid fa-reply"></i> Respuesta</button><button type="button" data-mode="int"><i class="fa-solid fa-lock"></i> Nota interna</button></div>
       <input type="checkbox" name="internal" hidden></div>` : ''}
-    <textarea name="body" rows="3" placeholder="Escribe una respuesta…" aria-label="Mensaje"></textarea>
-    <div class="row">${agent ? '<button type="button" class="tk-b" data-canned aria-haspopup="menu" title="Respuestas pre armadas"><i class="fa-solid fa-bolt"></i> Respuestas rápidas</button><span class="tk-then" hidden></span>' : ''}${window.CCRefs ? '<button type="button" class="tk-b" data-tkref data-refpk-open title="Vincular un contenido, cliente, tarea o ticket" aria-label="Vincular un contenido, cliente, tarea o ticket"><i class="fa-solid fa-link"></i> Vincular</button>' : ''}<span class="kb"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> envía</span><span style="flex:1"></span>
+    <textarea name="body" rows="3" placeholder="Escribe una respuesta… (podés arrastrar o pegar imágenes y videos)" aria-label="Mensaje"></textarea>
+    <div class="tk-atts" hidden></div><input type="file" class="tk-file" multiple hidden accept="image/*,video/*,audio/*,.pdf,.zip,.rar,.7z,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.psd,.ai,.svg">
+    <div class="row"><button type="button" class="tk-b" data-attach title="Adjuntar imágenes, videos o archivos (hasta 100 MB cada uno)"><i class="fa-solid fa-paperclip"></i> Adjuntar</button>${agent ? '<button type="button" class="tk-b" data-canned aria-haspopup="menu" title="Respuestas pre armadas"><i class="fa-solid fa-bolt"></i> Respuestas rápidas</button><span class="tk-then" hidden></span>' : ''}${window.CCRefs ? '<button type="button" class="tk-b" data-tkref data-refpk-open title="Vincular un contenido, cliente, tarea o ticket" aria-label="Vincular un contenido, cliente, tarea o ticket"><i class="fa-solid fa-link"></i> Vincular</button>' : ''}<span class="kb"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> envía</span><span style="flex:1"></span>
       <div class="tk-send"><button class="tk-b primary" type="submit"><i class="fa-solid fa-paper-plane"></i> Enviar</button>${thenOpts ? `<button class="tk-b primary more" type="button" aria-label="Enviar y cambiar el estado" aria-haspopup="menu"><i class="fa-solid fa-chevron-up"></i></button><div class="tk-sendm" role="menu" hidden>${thenOpts}</div>` : ''}</div></div>
     ${help ? `<div class="wk-help" data-help style="margin-top:8px">${help}</div>` : ''}</form>`;
 }
@@ -1305,16 +1306,23 @@ function bindTkCompose(help, id, done) {
     const h = f.querySelector('[data-help]'); if (h) h.innerHTML = int ? '<i class="fa-solid fa-lock"></i> Solo la ve el equipo que atiende. Nunca sale de Trabajo.' : help;
     f.body.focus();
   }));
+  const att = tkAttach(f); let sending = false;
   const send = async then => {
-    const body = f.body.value.trim(); if (!body) { f.body.focus(); return; }
-    const btns = f.querySelectorAll('.tk-send button'); btns.forEach(b => { b.disabled = true; });
+    if (sending) return;   // Ctrl+Enter o doble clic mientras se manda: no se repite (ni se vuelven a mandar los mismos adjuntos)
+    const body = f.body.value.trim(), files = att.tokens();
+    if (att.busy()) { toast('Esperá a que terminen de subir los archivos', true); return; }
+    if (att.bad()) { toast('Quitá los archivos que no se pudieron subir', true); return; }
+    if (!body && !files.length) { f.body.focus(); return; }
+    const btns = f.querySelectorAll('.tk-send button'); btns.forEach(b => { b.disabled = true; }); sending = true;
     const internal = !!f.internal?.checked;
     try {
-      const rs = await api('ticket_msg', { id, body, internal });
+      const rs = await api('ticket_msg', { id, body, internal, files });
+      att.clear();
       if (rs.skipped && rs.skipped.length) toast(`${rs.skipped.join(', ')} no ve${rs.skipped.length > 1 ? 'n' : ''} las notas internas: no se le${rs.skipped.length > 1 ? 's' : ''} avisó`, true);
       if (then && !internal) { await api('ticket_update', { id, status: then }); toast('Enviado · pasó a ' + tkSt(then).name); } else toast(internal ? 'Nota guardada' : 'Enviado');
       done();
     } catch (err) { toast(err.message, true); btns.forEach(b => { b.disabled = false; }); }
+    finally { sending = false; }
   };
   // Respuesta rápida: la escribe en el cuadro y, si corresponde, al enviar cambia el estado (se puede quitar)
   const thenChip = f.querySelector('.tk-then');
@@ -1877,9 +1885,152 @@ function tkCannedEditor() {
   draw();
 }
 
+// ── Adjuntos de los tickets (tk_files_lib.php): imágenes, videos y archivos de las dos partes ──
+// Se suben en partes con el Portal de Solicitudes (portal_api.php upload_*) y se entregan con portal_file.php (mira el permiso).
+const TKF_IMG = ['png', 'jpg', 'jpeg', 'webp', 'gif'], TKF_VID = ['mp4', 'mov', 'webm'], TKF_AUD = ['mp3', 'wav'];
+const tkfUrl = (f, dl) => `portal_file.php?f=${+f.id}${dl ? '&dl=1' : ''}`;
+const tkfSize = n => n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(n < 10485760 ? 1 : 0).replace('.0', '') + ' MB';
+const tkfIcon = ext => ({ pdf: 'fa-file-pdf', zip: 'fa-file-zipper', rar: 'fa-file-zipper', '7z': 'fa-file-zipper', doc: 'fa-file-word', docx: 'fa-file-word', xls: 'fa-file-excel', xlsx: 'fa-file-excel', csv: 'fa-file-csv',
+  ppt: 'fa-file-powerpoint', pptx: 'fa-file-powerpoint', psd: 'fa-file-image', ai: 'fa-file-image', svg: 'fa-file-image', mp3: 'fa-file-audio', wav: 'fa-file-audio', txt: 'fa-file-lines' }[ext] || 'fa-file');
+/** Archivos en una grilla: imágenes como miniaturas (abren el visor), videos y audios con su reproductor, el resto como fichas con descarga. */
+function tkfHtml(files) {
+  if (!files || !files.length) return '';
+  const imgs = files.filter(f => TKF_IMG.includes(f.ext)), vids = files.filter(f => TKF_VID.includes(f.ext)), auds = files.filter(f => TKF_AUD.includes(f.ext));
+  const rest = files.filter(f => !imgs.includes(f) && !vids.includes(f) && !auds.includes(f));
+  return `<div class="tkf">${imgs.length ? `<div class="tkf-imgs n${Math.min(imgs.length, 4)}">${imgs.map(f => `<button type="button" class="tkf-img" data-lb="${f.id}" title="${esc(f.name)}" aria-label="Ver ${esc(f.name)}"><img src="${tkfUrl(f)}" alt="${esc(f.name)}" loading="lazy">${f.internal ? '<i class="fa-solid fa-lock tkf-lock" title="Interno"></i>' : ''}</button>`).join('')}</div>` : ''}
+    ${vids.map(f => `<div class="tkf-vid"><video src="${tkfUrl(f)}" controls preload="metadata" playsinline></video><div class="tkf-cap"><i class="fa-solid fa-film"></i><span>${esc(f.name)}</span><small>${tkfSize(f.size)}</small><a href="${tkfUrl(f, 1)}" title="Descargar" aria-label="Descargar ${esc(f.name)}"><i class="fa-solid fa-download"></i></a></div></div>`).join('')}
+    ${auds.map(f => `<div class="tkf-aud"><audio src="${tkfUrl(f)}" controls preload="none"></audio><span>${esc(f.name)}</span></div>`).join('')}
+    ${rest.length ? `<div class="tkf-docs">${rest.map(f => `<a class="tkf-doc" href="${tkfUrl(f, !['pdf'].includes(f.ext))}" target="_blank" rel="noopener"><i class="fa-solid ${tkfIcon(f.ext)}"></i><span><b>${esc(f.name)}</b><small>${f.ext.toUpperCase()} · ${tkfSize(f.size)}</small></span><i class="fa-solid fa-download dl"></i></a>`).join('')}</div>` : ''}</div>`;
+}
+/** Visor de imágenes: grande, con flechas entre todas las del ticket, nombre, contador y descarga. Esc o clic afuera cierra. */
+function tkLightbox(files, startId) {
+  const imgs = files.filter(f => TKF_IMG.includes(f.ext)); if (!imgs.length) return;
+  let i = Math.max(0, imgs.findIndex(f => f.id === +startId));
+  const box = document.createElement('div'); box.className = 'tklb'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Imagen');
+  box.innerHTML = `<div class="tklb-top"><span class="tklb-name"></span><span class="tklb-n"></span><span class="sp"></span>
+      <a class="tklb-b" data-dl title="Descargar"><i class="fa-solid fa-download"></i><span>Descargar</span></a><a class="tklb-b" data-open target="_blank" rel="noopener" title="Abrir en otra pestaña"><i class="fa-solid fa-up-right-from-square"></i></a>
+      <button type="button" class="tklb-b" data-x title="Cerrar (Esc)" aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button></div>
+    <button type="button" class="tklb-nav prev" data-prev aria-label="Anterior"><i class="fa-solid fa-chevron-left"></i></button>
+    <div class="tklb-stage"><img alt=""></div>
+    <button type="button" class="tklb-nav next" data-next aria-label="Siguiente"><i class="fa-solid fa-chevron-right"></i></button>
+    <div class="tklb-strip">${imgs.map((f, k) => `<button type="button" data-k="${k}" aria-label="${esc(f.name)}"><img src="${tkfUrl(f)}" alt="" loading="lazy"></button>`).join('')}</div>`;
+  const img = box.querySelector('.tklb-stage img');
+  const show = () => { const f = imgs[i]; img.classList.remove('in'); img.src = tkfUrl(f); img.alt = f.name; requestAnimationFrame(() => img.classList.add('in'));
+    box.querySelector('.tklb-name').textContent = f.name; box.querySelector('.tklb-n').textContent = imgs.length > 1 ? `${i + 1} de ${imgs.length}` : tkfSize(f.size);
+    box.querySelector('[data-dl]').href = tkfUrl(f, 1); box.querySelector('[data-open]').href = tkfUrl(f);
+    box.querySelectorAll('.tklb-strip button').forEach((b, k) => b.classList.toggle('on', k === i));
+    box.querySelectorAll('[data-prev],[data-next]').forEach(b => { b.hidden = imgs.length < 2; }); box.querySelector('.tklb-strip').hidden = imgs.length < 2; };
+  const close = () => { document.removeEventListener('keydown', key); box.classList.add('out'); setTimeout(() => box.remove(), 180); prevFocus?.focus?.(); };
+  const go = d => { i = (i + d + imgs.length) % imgs.length; show(); };
+  const key = e => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowLeft') go(-1); else if (e.key === 'ArrowRight') go(1); };
+  const prevFocus = document.activeElement;
+  box.addEventListener('click', e => {
+    if (e.target.closest('[data-x]') || e.target === box || e.target.classList.contains('tklb-stage')) { close(); return; }
+    if (e.target.closest('[data-prev]')) go(-1); else if (e.target.closest('[data-next]')) go(1);
+    const k = e.target.closest('[data-k]'); if (k) { i = +k.dataset.k; show(); }
+  });
+  document.addEventListener('keydown', key); document.body.appendChild(box); show(); box.querySelector('[data-x]').focus();
+}
+/** Escritor: archivos para adjuntar (botón, arrastrar o pegar una captura). Sube en partes y muestra el avance. */
+function tkAttach(form, onChange) {
+  const list = form.querySelector('.tk-atts'), input = form.querySelector('.tk-file'), items = [];
+  const draw = () => {
+    list.hidden = !items.length;
+    list.innerHTML = items.map((x, k) => `<div class="tk-att${x.err ? ' err' : x.token ? ' ok' : ''}" title="${esc(x.err || x.name)}">${x.thumb ? `<img src="${x.thumb}" alt="">` : `<i class="fa-solid ${TKF_VID.includes(x.ext) ? 'fa-film' : tkfIcon(x.ext)}"></i>`}
+      <span><b>${esc(x.name)}</b><small>${x.err ? esc(x.err) : x.token ? tkfSize(x.size) : 'Subiendo… ' + Math.round(x.p * 100) + ' %'}</small></span>${!x.token && !x.err ? `<i class="bar" style="width:${Math.round(x.p * 100)}%"></i>` : ''}
+      <button type="button" data-rm="${k}" aria-label="Quitar ${esc(x.name)}"><i class="fa-solid fa-xmark"></i></button></div>`).join('');
+    onChange?.();
+  };
+  const up = async x => {
+    try {
+      const st = await api('upload_start', { name: x.file.name, size: x.file.size }, 'portal_api.php'); const CH = st.chunk || 1048576;
+      for (let off = 0; off < x.file.size; off += CH) {
+        if (x.cancel) return;
+        const buf = new Uint8Array(await x.file.slice(off, off + CH).arrayBuffer()); let bin = '';
+        for (let j = 0; j < buf.length; j += 32768) bin += String.fromCharCode.apply(null, buf.subarray(j, j + 32768));
+        await api('upload_chunk', { token: st.token, offset: off, data: btoa(bin) }, 'portal_api.php');
+        x.p = Math.min(1, (off + CH) / x.file.size); draw();
+      }
+      const d = await api('upload_done', { token: st.token }, 'portal_api.php'); x.token = d.token; draw();
+    } catch (e) { x.err = e.message; draw(); }
+  };
+  const add = files => {
+    for (const file of files) {
+      if (items.length >= 10) { toast('Hasta 10 archivos por mensaje', true); break; }
+      if (file.size > 100 * 1048576) { toast(`${file.name} pesa más de 100 MB`, true); continue; }
+      const ext = (file.name.split('.').pop() || '').toLowerCase();
+      const x = { file, name: file.name || 'captura.png', ext, size: file.size, p: 0, token: '', err: '', thumb: TKF_IMG.includes(ext) ? URL.createObjectURL(file) : '' };
+      items.push(x); up(x);
+    }
+    draw();
+  };
+  form.querySelector('[data-attach]')?.addEventListener('click', () => input.click());
+  input.addEventListener('change', () => { add([...input.files]); input.value = ''; });
+  list.addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (!b) return; const x = items.splice(+b.dataset.rm, 1)[0]; if (x) { x.cancel = true; if (x.thumb) URL.revokeObjectURL(x.thumb); } draw(); });
+  form.addEventListener('dragover', e => { if ([...(e.dataTransfer?.types || [])].includes('Files')) { e.preventDefault(); form.classList.add('drop'); } });
+  form.addEventListener('dragleave', e => { if (!form.contains(e.relatedTarget)) form.classList.remove('drop'); });
+  form.addEventListener('drop', e => { form.classList.remove('drop'); if (e.dataTransfer?.files?.length) { e.preventDefault(); add([...e.dataTransfer.files]); } });
+  form.body.addEventListener('paste', e => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); add(fs.map((f, k) => f.name && f.name !== 'image.png' ? f : new File([f], `captura-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}${k ? '-' + k : ''}.png`, { type: f.type }))); } });
+  return { tokens: () => items.filter(x => x.token).map(x => x.token), busy: () => items.some(x => !x.token && !x.err), bad: () => items.some(x => x.err), clear: () => { items.forEach(x => x.thumb && URL.revokeObjectURL(x.thumb)); items.length = 0; draw(); } };
+}
+
+// ── "Lo que pidió": las respuestas del formulario por secciones, con cada dato en su formato (tk_files_lib.php wk_tkf_request) ──
+const TKR_MON = ['ene.', 'feb.', 'mar.', 'abr.', 'may.', 'jun.', 'jul.', 'ago.', 'sep.', 'oct.', 'nov.', 'dic.'], TKR_DOW = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+function tkrDate(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v || ''); if (!m) return esc(v);
+  const d = new Date(+m[1], +m[2] - 1, +m[3]), today = new Date(); today.setHours(0, 0, 0, 0);
+  const days = Math.round((d - today) / 864e5), rel = days === 0 ? 'hoy' : days === 1 ? 'mañana' : days === -1 ? 'ayer' : days > 0 ? `en ${days} días` : `hace ${-days} días`;
+  return `<span class="tkr-date"><i class="fa-regular fa-calendar"></i>${TKR_DOW[d.getDay()]} ${d.getDate()} de ${TKR_MON[d.getMonth()]} ${d.getFullYear()}<small>${rel}</small></span>`;
+}
+/** Texto libre legible: párrafos, links clicables y saltos de línea. */
+function tkrText(txt) {
+  return String(txt || '').trim().split(/\n{2,}/).map(p => `<p>${esc(p).replace(/\bhttps?:\/\/[^\s<]+[^\s<.,;:!?)\]'"]/g, u => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`).replace(/\n/g, '<br>')}</p>`).join('');
+}
+function tkrValue(r, files) {
+  if (r.type === 'file' || r.type === 'image') { const fs = files.filter(f => f.field_id === r.id); return fs.length ? tkfHtml(fs) : `<span class="tkr-miss"><i class="fa-solid fa-paperclip"></i>${esc(r.text)} <small>(el archivo no está en este ticket)</small></span>`; }
+  if (r.chips && r.chips.length) return `<span class="tkr-chips">${r.chips.map(c => `<span class="tkr-chip" style="--c:${esc(c.color || '#8b8b94')}">${c.icon ? `<i class="fa-solid ${esc(c.icon)}"></i>` : ''}${esc(c.l)}</span>`).join('')}</span>`;
+  if (r.date) return tkrDate(r.date);
+  if (r.url && /^https?:\/\//i.test(r.url)) return `<a class="tkr-url" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-link"></i>${esc(r.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 80))}</a>`;
+  if (r.color) return `<span class="tkr-color"><i style="background:${esc(r.color)}"></i>${esc(r.color)}</span>`;
+  if (r.user) { const u = userOf(r.user); return u ? `<span class="tkr-user">${av(u, 22)}${esc(u.name)}</span>` : esc(r.text); }
+  if (r.type === 'checkbox' || r.type === 'check') return `<span class="tkr-yes"><i class="fa-solid ${r.text === 'No' ? 'fa-xmark' : 'fa-check'}"></i>${esc(r.text)}</span>`;
+  if (r.type === 'textarea' || r.wide) return `<div class="tkr-long">${tkrText(r.text)}</div>`;
+  return esc(r.text);
+}
+/** Tarjeta "Lo que pidió". Si las respuestas ya están acá, la descripción (que las repite como texto) queda plegada adentro. */
+function tkReqCard(t) {
+  const req = t.req || [], files = t.files || []; if (!req.length) return '';
+  const nf = files.filter(f => f.field_id).length;
+  return `<div class="wk-card tkr" style="--c:#6366f1"><h3><i class="fa-solid fa-clipboard-list"></i>Lo que pidió<span class="sp"></span>${nf ? `<small><i class="fa-solid fa-paperclip"></i> ${nf}</small>` : ''}<button type="button" class="tk-b icon sm" data-req-copy title="Copiar todo" aria-label="Copiar todo"><i class="fa-regular fa-copy"></i></button></h3>
+    ${req.map(sec => `<section class="tkr-sec">${req.length > 1 || sec.title ? `<h4>${sec.icon ? `<i class="fa-solid ${esc(sec.icon)}"></i>` : ''}${esc(sec.title || 'Datos')}</h4>` : ''}
+      <dl>${sec.rows.map(r => `<div class="${r.wide ? 'wide' : ''}"><dt>${esc(r.label)}</dt><dd>${tkrValue(r, files)}</dd></div>`).join('')}</dl></section>`).join('')}
+    ${t.description && t.description.trim() ? `<details class="tkr-orig"><summary><i class="fa-solid fa-align-left"></i> Ver el texto original</summary><div>${tkDescHtml(t.description)}</div></details>` : ''}</div>`;
+}
+/** Descripción de un ticket sin formulario: títulos en mayúsculas, pares "Clave: valor" en ficha, párrafos y links. */
+function tkDescHtml(txt) {
+  const lines = String(txt || '').replace(/\r/g, '').split('\n'); let out = '', kv = [], para = [];
+  const kvVal = v => /^\d{4}-\d{2}-\d{2}$/.test(v.trim()) ? tkrDate(v.trim()) : tkRich(v);
+  const flushKv = () => { if (kv.length) { out += `<dl class="tkd-kv">${kv.map(([k, v]) => `<div class="${v.length > 90 ? 'wide' : ''}"><dt>${esc(k)}</dt><dd>${kvVal(v)}</dd></div>`).join('')}</dl>`; kv = []; } };
+  const flushP = () => { if (para.length) { out += `<p>${para.map(l => tkRich(l)).join('<br>')}</p>`; para = []; } };
+  for (const raw of lines) {
+    const l = raw.trim();
+    if (!l) { flushKv(); flushP(); continue; }
+    const head = l.length <= 60 && /[A-ZÁÉÍÓÚÑ]/.test(l) && l === l.toUpperCase() && !/[.!?]$/.test(l) && !/^https?:/i.test(l);
+    const m = !head && /^([^:]{2,48}):\s+(.+)$/.exec(l);
+    if (head) { flushKv(); flushP(); out += `<h4 class="tkd-h">${esc(l.charAt(0) + l.slice(1).toLowerCase())}</h4>`; }
+    else if (m && !/^https?$/i.test(m[1])) { flushP(); kv.push([m[1], m[2]]); }
+    else { flushKv(); para.push(l); }
+  }
+  flushKv(); flushP();
+  return `<div class="tkd">${out}</div>`;
+}
+/** Texto de "Lo que pidió" para copiar (sección, campo: valor). */
+function tkReqText(t) {
+  return (t.req || []).map(sec => (sec.title ? sec.title.toUpperCase() + '\n' : '') + sec.rows.map(r => `${r.label}: ${r.text}`).join('\n')).join('\n\n');
+}
 async function renderTicket(id) {
   const r0 = await api('ticket_get', { id });
-  const t = r0.ticket; W.tkStatus = r0.status; W.tkCur = t;
+  const t = r0.ticket; W.tkStatus = r0.status; W.tkCur = t; W.tkFiles = t.files || [];
   if (t.agent && !W.tkMeta) { try { W.tkMeta = await api('tk_meta'); } catch (e) { W.tkMeta = {}; } }
   const meta = W.tkMeta || {};
   const s = tkSt(t.status), done = ['resuelto', 'cerrado'].includes(t.status), isReq = t.requester_id === W.me.id, x = t.task, src = tkSrcOf(t);
@@ -1907,10 +2058,10 @@ async function renderTicket(id) {
         <span>·</span>${asg ? `${av(asg, 26)}<span>Lo atiende <b>${esc(asg.name)}</b></span>` : '<span><i class="fa-solid fa-user-slash"></i> Sin responsable</span>'}</div>
       ${steps}</div>
     <div class="wk-2 tk-cols2">
-      <div><div class="wk-card" style="--c:#64748b"><h3><i class="fa-solid fa-align-left"></i>Descripción</h3><div class="wk-pdesc" style="margin:0">${esc(t.description)}</div></div>
-        ${t.form_fields ? answersHtml(t.form_fields, t.answers || {}) : ''}
+      <div>${t.req && t.req.length ? tkReqCard(t) : `<div class="wk-card" style="--c:#64748b"><h3><i class="fa-solid fa-align-left"></i>Descripción</h3>${tkDescHtml(t.description)}</div>
+        ${t.form_fields ? answersHtml(t.form_fields, t.answers || {}) : ''}`}
         <div class="wk-card tk-chat" style="margin-top:14px;--c:var(--g7-accent)"><h3><i class="fa-regular fa-comments"></i>Conversación<span class="sp"></span><small>${nMsgs} mensaje${nMsgs === 1 ? '' : 's'}</small></h3>
-          <div class="tk-conv">${tkConvHtml(t.msgs, t.game ? TK_JR_XT : undefined)}</div>${t.status !== 'cerrado' ? tkReplyBox(t.agent, help) : '<div class="tk-closed"><i class="fa-solid fa-lock"></i> El ticket está cerrado.' + (t.base ? ' Al reabrirlo, la agencia puede volver a escribir.' : t.game ? ' El jugador ya no puede responderlo: si el problema sigue, tiene que enviar un reporte nuevo.' : '') + (t.agent ? ' <button class="tk-b sm" type="button" data-tst="en_curso"><i class="fa-solid fa-rotate-left"></i> Reabrir</button>' : '') + '</div>'}</div></div>
+          <div class="tk-conv">${tkConvHtml(t.msgs, t.game ? TK_JR_XT : undefined)}</div>${t.readonly ? '<div class="tk-closed"><i class="fa-regular fa-eye"></i> Solo lectura: es un ticket público de otro departamento. Para participar, pedí que te sumen como colaborador.</div>' : t.status !== 'cerrado' ? tkReplyBox(t.agent, help) : '<div class="tk-closed"><i class="fa-solid fa-lock"></i> El ticket está cerrado.' + (t.base ? ' Al reabrirlo, la agencia puede volver a escribir.' : t.game ? ' El jugador ya no puede responderlo: si el problema sigue, tiene que enviar un reporte nuevo.' : '') + (t.agent ? ' <button class="tk-b sm" type="button" data-tst="en_curso"><i class="fa-solid fa-rotate-left"></i> Reabrir</button>' : '') + '</div>'}</div></div>
       <div>${t.agent ? `<div class="wk-card" style="--c:#f97316"><h3><i class="fa-solid fa-headset"></i>Atender</h3>
           ${selBtn('assignee', 'Responsable', asg ? `${av(asg, 26)}<span>${esc(asg.name)}${asg.id === W.me.id ? ' <small>(yo)</small>' : ''}</span>` : '<span class="tkt-nobody"><i class="fa-solid fa-user-plus"></i></span><span class="mute">Sin asignar</span>')}
           ${selBtn('prio', 'Prioridad', `<span class="tk-flag" style="--c:${esc(p.color)}"><i class="fa-solid fa-flag"></i></span><span>${esc(p.name)}</span>`)}
@@ -1922,6 +2073,7 @@ async function renderTicket(id) {
             : isReq && t.status !== 'cerrado' ? '<button class="tk-b success" type="button" data-req-st="cerrado"><i class="fa-solid fa-check"></i> Ya se resolvió, cerrar</button>' : ''}
           ${isReq && t.status === 'cerrado' ? '<button class="tk-b" type="button" data-req-st="en_curso"><i class="fa-solid fa-rotate-left"></i> Sigue pasando, reabrir</button>' : ''}</div></div>`}
         <div id="tt-ev"></div>
+        ${(t.files || []).length ? `<div class="wk-card tkf-card" style="margin-top:14px;--c:#0ea5e9"><h3><i class="fa-solid fa-paperclip"></i>Archivos<span class="sp"></span><small>${t.files.length}</small></h3>${tkfHtml(t.files)}</div>` : ''}
         ${tkLinksCard(t)}
         ${tkCollabCard(t)}
         <div class="wk-card" style="margin-top:14px;--c:#22c55e"><h3><i class="fa-regular fa-clock"></i>${t.origin === 'tarea' ? 'Plazo' : 'Plazos (SLA)'}</h3><div class="tk-meters">
@@ -1937,6 +2089,8 @@ async function renderTicket(id) {
           : t.agent ? `<p class="wk-help" style="margin:0 0 10px">Este ticket no tiene tarea (es de antes o se borró).</p><button class="tk-b" type="button" id="tt-task"><i class="fa-solid fa-plus"></i> Crear su tarea</button>` : '<p class="wk-help" style="margin:0">Sin tarea.</p>'}</div>
         ${t.base ? baseCard(t) : ''}${t.game ? gameCard(t) : ''}</div></div></div>`;
   const reload = () => renderTicket(id), M = $('wk-main');
+  if (!M.dataset.lbOn) { M.dataset.lbOn = '1'; M.addEventListener('click', e => { const b = e.target.closest('[data-lb]'); if (b) { e.preventDefault(); tkLightbox(W.tkFiles || [], +b.dataset.lb); } }); }   // una sola vez (wk-main se reusa)
+  M.querySelector('[data-req-copy]')?.addEventListener('click', async () => { try { await navigator.clipboard.writeText(tkReqText(t)); toast('Copiado'); } catch (e) { toast('No se pudo copiar', true); } });
   bindTkCompose(help, id, reload);
   bindTkLinks(id);
   bindTkCollab(t, reload);
@@ -2038,6 +2192,15 @@ async function renderTicketCfg() {
     <div class="wk-card" style="margin-top:14px"><h3><i class="fa-solid fa-table-columns"></i>Tablero de cada departamento</h3>
       <p class="wk-help" style="margin:0 0 10px">Ahí cae la tarea de cada ticket nuevo. Si no eliges, va al primer tablero del departamento o al General.</p>
       <div class="wk-tbmap">${[{ id: 0, name: 'Sin departamento (Administración)' }, ...m.teams].map(t => `<label class="wk-f"><span>${esc(t.name)}</span><select class="wk-in" data-tb="${t.id}"><option value="0">Automático</option>${m.boards.map(b => `<option value="${b.id}"${+tb[t.id] === b.id ? ' selected' : ''}>${esc(b.name)}</option>`).join('')}</select></label>`).join('')}</div></div>
+    <div class="wk-card" style="margin-top:14px"><h3><i class="fa-solid fa-user-shield"></i>Quién ve los tickets</h3>
+      <div class="wk-fr"><label class="wk-f"><span>Regla general</span><select class="wk-in" id="tc-priv"><option value="1"${m.tk_private ? ' selected' : ''}>Privados: el departamento y la gente vinculada</option><option value="0"${m.tk_private ? '' : ' selected'}>Públicos: cualquiera los puede leer</option></select></label></div>
+      <div class="wk-tbmap" style="margin-top:10px">${m.teams.map(t => { const v = (m.team_privacy || {})[t.id] || ''; return `<label class="wk-f"><span>${esc(t.name)}</span><select class="wk-in" data-priv="${t.id}"><option value=""${v === '' ? ' selected' : ''}>Como la general</option><option value="private"${v === 'private' ? ' selected' : ''}>Privados</option><option value="public"${v === 'public' ? ' selected' : ''}>Públicos</option></select></label>`; }).join('')}</div>
+      <div class="wk-help">Vinculados: quien lo pidió, el responsable, los colaboradores, quien aprueba y la gente de su tarea; ellos siempre lo ven. En los públicos, la gente de otros departamentos los abre para leer, sin notas internas ni cambios. Los avisos no cambian: llegan solo a la gente vinculada (y al departamento mientras no tenga responsable). Cada departamento también lo puede elegir en el Portal de solicitudes.</div></div>
+    <div class="wk-card" style="margin-top:14px"><h3><i class="fa-solid fa-arrow-up-right-dots"></i>Escalamiento</h3>
+      <label class="wk-chkl" style="margin-bottom:10px"><input type="checkbox" id="tc-esc"${m.esc?.on !== false ? ' checked' : ''}> Escalar los tickets automáticamente a los jefes del departamento</label>
+      <div class="wk-fr" id="tc-esc-f"${m.esc?.on !== false ? '' : ' hidden'}><label class="wk-f"><span>Cuándo</span><select class="wk-in" id="tc-esc-w"><option value="resolution"${(m.esc?.on_what || 'resolution') === 'resolution' ? ' selected' : ''}>Si no se resuelve a tiempo</option><option value="response"${m.esc?.on_what === 'response' ? ' selected' : ''}>Si no se responde a tiempo</option></select></label>
+        <label class="wk-f"><span>Cuánto después de vencido el plazo (horas)</span><input class="wk-in" id="tc-esc-h" type="number" min="0" max="720" step="0.5" value="${+((m.esc?.after_min || 0) / 60).toFixed(2)}"></label></div>
+      <div class="wk-help">Escalar marca el ticket como escalado, lo anota en su historial y avisa a los jefes del departamento y al responsable. Con 0 horas se escala apenas vence el plazo. Los plazos se cuentan con los de la categoría o los generales, y se frenan mientras se espera al cliente. El aviso de plazo vencido sale igual aunque no se escale.</div></div>
     <div class="wk-card" style="margin-top:14px"><h3><i class="fa-regular fa-bell"></i>Avisos</h3>
       <div class="wk-fr"><label class="wk-f"><span>Avisar antes de vencer (minutos)</span><input class="wk-in" id="tc-warn" type="number" min="5" max="10080" step="5" value="${+m.warn_min}"></label>
         <label class="wk-f"><span>Resumen diario</span><select class="wk-in" id="tc-dig"><option value="-1"${m.digest_hour < 0 ? ' selected' : ''}>No mandar</option>${Array.from({ length: 24 }, (_, i) => `<option value="${i}"${m.digest_hour === i ? ' selected' : ''}>A las ${String(i).padStart(2, '0')}:00</option>`).join('')}</select></label></div>
@@ -2068,6 +2231,7 @@ async function renderTicketCfg() {
   $('tc-own').addEventListener('click', e => { const b = e.target.closest('[data-own-off]'); if (!b) return; readSla(); const c = cats.find(x => x.key === b.dataset.ownOff); if (c) c.own = false; drawCats(); ownBox(); });
   $('tc-add').addEventListener('click', () => { readSla(); const key = 'n' + (++nk); S[key] = {}; cats.push({ id: 0, key, name: 'Nueva categoría', color: '#3b82f6', team_id: null, active: 1, own: false }); drawCats(); ownBox(); });
   $('wk-main').querySelectorAll('[data-tb]').forEach(s => s.addEventListener('change', () => { tb[s.dataset.tb] = +s.value; }));
+  $('tc-esc').addEventListener('change', e => { $('tc-esc-f').hidden = !e.target.checked; });
   $('tc-save').addEventListener('click', async () => {
     readSla();
     const sla = [];
@@ -2075,7 +2239,9 @@ async function renderTicketCfg() {
     push('g', { category_id: 0 });
     cats.filter(c => c.own).forEach(c => push(c.key, c.id ? { category_id: c.id } : { cat_key: c.key }));
     try {
-      await api('tk_cfg_save', { cats: cats.map(c => ({ id: c.id, key: c.key, name: c.name, color: c.color, team_id: c.team_id, active: c.active })), sla, team_boards: tb, warn_min: +$('tc-warn').value, digest_hour: +$('tc-dig').value, chat_min: Math.round((+$('tc-chat').value || 0) * 60), delivery_tpl: $('tc-dtpl').value });
+      const team_privacy = {}; $('wk-main').querySelectorAll('[data-priv]').forEach(x => { team_privacy[x.dataset.priv] = x.value; });
+      const esc = { on: $('tc-esc').checked, on_what: $('tc-esc-w').value, after_min: Math.round((parseFloat(($('tc-esc-h').value || '0').replace(',', '.')) || 0) * 60) };
+      await api('tk_cfg_save', { esc, tk_private: $('tc-priv').value === '1', team_privacy, cats: cats.map(c => ({ id: c.id, key: c.key, name: c.name, color: c.color, team_id: c.team_id, active: c.active })), sla, team_boards: tb, warn_min: +$('tc-warn').value, digest_hour: +$('tc-dig').value, chat_min: Math.round((+$('tc-chat').value || 0) * 60), delivery_tpl: $('tc-dtpl').value });
       toast('Configuración guardada'); renderTicketCfg();
     } catch (e) { toast(e.message, true); }
   });

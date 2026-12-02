@@ -126,11 +126,71 @@ function wk_ev_save(PDO $db, int $uid, int $ticketId, int $stars, array $scores,
     $comment = mb_substr(trim(strip_tags($comment)), 0, 1000);
     $db->prepare('INSERT INTO g7_wk_ratings (ticket_id, user_id, team_id, assignee_id, stars, scores, comment, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
        ->execute([$ticketId, $uid, $t['team_id'] ?: null, $t['assignee_id'] ?: null, $stars, $sc ? json_encode($sc) : null, $comment, tk_now()]);
+    if (function_exists('g7_emit')) g7_emit('ticket.rated', ['ticket_id' => $ticketId, 'autor' => $uid, 'calificacion' => $stars, 'texto' => $comment]);
     wk_tk_log($db, $ticketId, $uid, 'calificó el pedido con ' . $stars . ' de 5' . ($comment !== '' ? ': "' . mb_substr($comment, 0, 200) . '"' : ''), false);
     // Aviso a quien lo atendió (o al departamento)
     $to = array_values(array_diff($t['assignee_id'] ? [(int)$t['assignee_id']] : wk_team_people($db, $t['team_id'] ? (int)$t['team_id'] : null, true), [$uid]));
     if ($to) wk_tk_notify($db, 'tk_status', $to, $t, $uid, 'Calificación: ' . str_repeat('★', $stars) . str_repeat('☆', 5 - $stars) . ($comment !== '' ? ' · ' . mb_substr($comment, 0, 140) : ''));
     return wk_ev_get($db, $ticketId);
+}
+
+// ── Reconocimiento después de una calificación de 5 estrellas ──
+// Quien pidió puede dejarle un reconocimiento (kudos de Comunidad, comunidad_lib.php) a quien lo atendió o a la gente de su tarea.
+// Si tiene Bienestar, usa sus categorías y puede ser privado (bienestar/lib.php bn_kudos_give); si no, es un kudos público.
+
+/** ¿Puede dar reconocimientos? 'bn' (Bienestar), 'cm' (Comunidad) o null. */
+function wk_ev_kudos_via(PDO $db, int $uid): ?string {
+    $root = dirname(__DIR__);
+    if (!function_exists('g7_can')) return null;
+    if (is_file("$root/bienestar/lib.php") && g7_can($uid, 'bienestar')) return 'bn';
+    if (is_file("$root/comunidad_lib.php") && g7_can($uid, 'comunidad')) {
+        require_once "$root/comunidad_lib.php";
+        if (!function_exists('cm_on') || cm_on('kudos')) return 'cm';
+    }
+    return null;
+}
+/** Qué ofrecer: personas (responsable primero, después la gente de su tarea), categorías y un mensaje sugerido. null si no corresponde. */
+function wk_ev_kudos_offer(PDO $db, array $t, int $uid): ?array {
+    $via = wk_ev_kudos_via($db, $uid); if (!$via) return null;
+    $ids = [];
+    if (!empty($t['assignee_id'])) $ids[] = (int)$t['assignee_id'];
+    if (!empty($t['task_id'])) { $q = $db->prepare('SELECT user_id FROM g7_task_assignees WHERE task_id = ?'); $q->execute([(int)$t['task_id']]); foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $u) $ids[] = (int)$u; }
+    $ids = array_slice(array_values(array_unique(array_filter($ids, fn($u) => $u && $u !== $uid))), 0, 6);
+    if (!$ids) return null;
+    $q = $db->query('SELECT id, username, display_name, avatar FROM g7_users WHERE active = 1 AND id IN (' . implode(',', $ids) . ')');
+    $byId = []; foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $u) $byId[(int)$u['id']] = ['id' => (int)$u['id'], 'name' => $u['display_name'] ?: $u['username'], 'avatar' => (string)$u['avatar']];
+    $people = array_values(array_filter(array_map(fn($i) => $byId[$i] ?? null, $ids)));
+    if (!$people) return null;
+    $root = dirname(__DIR__);
+    if ($via === 'bn') { require_once "$root/bienestar/lib.php"; $cats = bn_kudos_cats(); }
+    else { require_once "$root/comunidad_lib.php"; $cats = []; foreach (CM_KUDOS as $k => $v) $cats[$k] = ['emoji' => $v[0], 'label' => $v[1]]; }
+    $list = []; foreach ($cats as $k => $c) $list[] = ['key' => $k, 'emoji' => $c['emoji'], 'label' => $c['label']];
+    return ['people' => $people, 'cats' => $list, 'private' => $via === 'bn',
+        'message' => mb_substr('¡Gracias por resolver "' . mb_substr((string)$t['subject'], 0, 120) . '"! Quedó excelente.', 0, 280)];
+}
+/** Da el reconocimiento. Solo quien pidió, con el pedido calificado con 5 estrellas y a alguien de la oferta. Devuelve ['private' => bool]. */
+function wk_ev_kudos_give(PDO $db, int $uid, int $ticketId, int $to, string $badge, string $msg, bool $private): array {
+    $t = wk_tk_row($db, $ticketId);
+    if (!$t) throw new RuntimeException('Ese ticket no existe');
+    if ((int)$t['requester_id'] !== $uid) throw new RuntimeException('Solo quien hizo el pedido deja el reconocimiento');
+    $r = wk_ev_get($db, $ticketId);
+    if (!$r || (int)$r['stars'] !== 5) throw new RuntimeException('El reconocimiento se deja al calificar con 5 estrellas');
+    $offer = wk_ev_kudos_offer($db, $t, $uid);
+    if (!$offer) throw new RuntimeException('Los reconocimientos no están disponibles');
+    if (!in_array($to, array_column($offer['people'], 'id'), true)) throw new RuntimeException('Elegí a quién reconocer');
+    $root = dirname(__DIR__);
+    require_once "$root/comunidad_lib.php";
+    if ($offer['private']) {
+        require_once "$root/bienestar/lib.php";
+        $out = bn_kudos_give($db, bn_ctx($db, $uid), $to, $badge, $msg, $private);   // BnError es RuntimeException
+    } else {
+        cm_give_kudos($db, $uid, $to, $badge, $msg);
+        $out = ['private' => false];
+    }
+    $name = ''; foreach ($offer['people'] as $p) if ($p['id'] === $to) $name = $p['name'];
+    $cat = CM_KUDOS[$badge] ?? ['', ''];
+    wk_tk_log($db, $ticketId, $uid, 'le dejó un reconocimiento a ' . $name . ': ' . trim($cat[0] . ' ' . $cat[1]) . (!empty($out['private']) ? ' (privado)' : ''), false);
+    return ['private' => !empty($out['private'])];
 }
 
 /** Pedidos cerrados de una persona que todavía no calificó (los de los últimos $days días). */

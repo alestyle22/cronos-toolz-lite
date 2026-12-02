@@ -204,6 +204,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
 $db->prepare('INSERT INTO g7_activity (user_id,type,target_name,meta) VALUES (?,?,?,?)')->execute([$currentUser['id'],'content_create',$_POST['name'],$type]);
+        if (function_exists('g7_emit')) g7_emit('content.created', ['contenido_id' => (int)$newId, 'titulo' => (string)$_POST['name'], 'categoria' => (string)($_POST['category'] ?? ''), 'origen' => (string)$type, 'autor' => (int)$currentUser['id'], 'link' => '/toolz/promos/']);
         $item = $db->query("SELECT * FROM g7_content WHERE id=$newId")->fetch();
         $item['projects'] = json_decode($item['projects']?:'[]',true);
         // Entrega de un pedido (trabajo/entrega_lib.php): vincula, responde el ticket con los enlaces y lo pasa a Resuelto

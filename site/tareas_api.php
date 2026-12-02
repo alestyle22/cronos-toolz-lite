@@ -441,6 +441,7 @@ case 'comment_add':
     tk_notify($db, 'reply', $replyTo, $t, $uid, mb_substr($body, 0, 200));
     tk_notify($db, 'comment', array_diff(tk_participants($db, $id), $men, $replyTo), $t, $uid, mb_substr($body, 0, 200));
     wk_auto_run($db, 'comment', $id);
+    if (function_exists('g7_emit')) g7_emit('task.comment', ['tarea_id' => $id, 'autor' => $uid, 'texto' => mb_substr($body, 0, 1000)]);
     tk_out(['task' => tk_detail($db, $id)]);
 
 case 'comment_edit':

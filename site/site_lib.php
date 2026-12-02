@@ -4,6 +4,8 @@
  * Sin ese archivo valen los valores de abajo, y antes los del paquete de marcas del sitio (marcas/marcas.php → 'site'), si lo tiene.
  * Doc: toolz/ACTUALIZACIONES.md y toolz/MARCAS.md
  */
+// Eventos de toda la plataforma para las Automatizaciones (g7_emit; si el motor no está, no hace nada)
+if (is_file(__DIR__ . '/emit_lib.php')) require_once __DIR__ . '/emit_lib.php';
 /**
  * Paquete de marcas de este sitio: marcas/marcas.php devuelve un arreglo con las marcas, plataformas y textos propios
  * (logos, plantillas y listas de cada módulo). No viaja en ninguna versión ni instalador (U_PROTECTED); un sitio sin paquete
@@ -70,6 +72,8 @@ function g7_site_modules(array $mods): array {
     if (g7_site_has('clientes') && is_file(__DIR__ . '/gastos/lib.php')) $mods['gastos'] = ['label' => 'Gastos', 'icon' => 'fa-receipt', 'group' => 'Gestión', 'paths' => ['gastos/'], 'actions' => ['view', 'edit'], 'default_mode' => 'admins'];
     // Freelancers (FREELANCERS.md): externos con acceso solo a sus tareas y al chat. view = ver; edit = alta, acceso y liquidaciones
     if (is_file(__DIR__ . '/freelancers/lib.php') && is_file(__DIR__ . '/trabajo/lib.php')) $mods['freelancers'] = ['label' => 'Freelancers', 'icon' => 'fa-user-tie', 'group' => 'Gestión', 'paths' => ['freelancers/'], 'actions' => ['view', 'edit'], 'default_mode' => 'admins'];
+    // Automatizaciones (AUTOMATIZACIONES.md): reglas "cuando pasa X, si se cumple Y, hacer Z" en toda la plataforma. view = ver reglas e historial; edit = crear, prender y apagar
+    if (is_file(__DIR__ . '/automatizaciones/lib.php')) $mods['automatizaciones'] = ['label' => 'Automatizaciones', 'icon' => 'fa-wand-magic-sparkles', 'group' => 'Gestión', 'paths' => ['automatizaciones/'], 'actions' => ['view', 'edit'], 'default_mode' => 'admins'];
     // Propiedades (rubro inmobiliaria o extra de la licencia): usa las fichas de Clientes como propietarios e interesados
     if (g7_site_has('clientes') && g7_prop_enabled()) $mods['propiedades'] = ['label' => 'Propiedades', 'icon' => 'fa-building', 'group' => 'Gestión', 'paths' => ['propiedades/'], 'actions' => ['view', 'edit', 'config'], 'default_mode' => 'everyone'];
     if (g7_site_has('clientes') && g7_ven_enabled()) $mods['vencimientos'] = ['label' => 'Vencimientos', 'icon' => 'fa-calendar-xmark', 'group' => 'Gestión', 'paths' => ['vencimientos/'], 'actions' => ['view', 'edit', 'config'], 'default_mode' => 'everyone'];

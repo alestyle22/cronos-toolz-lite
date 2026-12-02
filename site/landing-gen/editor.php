@@ -1043,7 +1043,7 @@ details.sec[open]>summary .sec-chev{transform:rotate(180deg)}
         <div class="sec-body">
           <div class="field">
             <label>Fechas de vigencia</label>
-            <input type="text" id="f-vig" placeholder="01/01/2025 – 31/12/2025" data-on-input="frameSet" data-input-1="s:.summary-date-value" data-input-2="n:0" data-input-3="value">
+            <input type="text" id="f-vig" data-g7-date="range-dmy" placeholder="01/01/2025 – 31/12/2025" data-on-input="frameSet" data-input-1="s:.summary-date-value" data-input-2="n:0" data-input-3="value">
           </div>
         </div>
       </details>

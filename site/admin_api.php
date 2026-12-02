@@ -286,6 +286,7 @@ case 'user_save':
         $id = (int)$db->lastInsertId();
         if (!$teamIds && ($def = (int)g7_setting('new_user_team'))) $teamIds = [$def];
         g7_audit('user.create', "user:$id", ['username' => $username, 'role' => $role], $__me);
+        if (function_exists('g7_emit')) g7_emit('user.created', ['usuario_id' => $id, 'titulo' => $display ?: $username, 'email' => str_ends_with($email, '@sin-email.local') ? '' : $email, 'autor' => $__me, 'responsables' => [$id], 'link' => '/toolz/admin.php#usuarios']);
     } else {
         if ($id === $__me && $role !== 'admin') $__err('No puedes quitarte el rol de admin a ti mismo');
         if ($id === $__me && !$active) $__err('No puedes desactivar tu propia cuenta');

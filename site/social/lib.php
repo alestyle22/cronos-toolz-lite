@@ -564,6 +564,8 @@ function ss_after_status(PDO $db, array $ctx, array $post, ?int $from, bool $byR
         ($byRule ? 'Regla de tickets: ' : 'cambió el estado ') . 'de "' . ($st[$from]['name'] ?? '?') . '" a "' . $to['name'] . '"');
     $title = '"' . $post['title'] . '"';
     $owner = $post['owner_id'] ? [(int)$post['owner_id']] : [];
+    if ($from !== (int)$post['status_id'] && in_array($to['kind'], ['approved', 'published'], true)) if (function_exists('g7_emit')) g7_emit($to['kind'] === 'approved' ? 'social.approved' : 'social.published', ['publicacion_id' => (int)$post['id'],
+        'titulo' => (string)$post['title'], 'estado' => (string)$to['name'], 'responsables' => $owner, 'autor' => $byRule ? null : ((int)($ctx['id'] ?? 0) ?: null), 'link' => '/toolz/social/#p/' . (int)$post['id']]);
     if ($to['kind'] === 'review') ss_notify($db, ss_approvers($db, $post), (int)$post['id'], $byRule ? null : $ctx['id'], 'Para revisar: ' . $title);
     elseif ($to['kind'] === 'approved') ss_notify($db, $owner, (int)$post['id'], $byRule ? null : $ctx['id'], 'Aprobada: ' . $title);
     elseif ($to['kind'] === 'changes') ss_notify($db, $owner, (int)$post['id'], $byRule ? null : $ctx['id'], 'Pidieron cambios en ' . $title);

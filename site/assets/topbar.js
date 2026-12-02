@@ -68,6 +68,7 @@ function notifIcon(type) {
   if (type === 'login_fail') return '<i class="fa-solid fa-triangle-exclamation" style="color:#ef4444"></i>';
   if (type === 'wk_run') return '<i class="fa-solid fa-diagram-next" style="color:#f59e0b"></i>';
   if (type === 'task_auto') return '<i class="fa-solid fa-gears" style="color:#a78bfa"></i>';
+  if (type === 'auto_rule') return '<i class="fa-solid fa-wand-magic-sparkles" style="color:#a78bfa"></i>';
   if (type === 'cal_remind') return '<i class="fa-regular fa-calendar" style="color:var(--g7-accent)"></i>';
   if (type === 'pay') return '<i class="fa-solid fa-wallet" style="color:#22c55e"></i>';
   if (type === 'aff' || type === 'aff_apply') return '<i class="fa-solid fa-handshake" style="color:#ff7a1a"></i>';   // Afiliados (afiliados/lib.php aff_notify_staff)
@@ -97,6 +98,7 @@ function notifText(n) {
   if (n.type === 'login_fail') return 'Intentos de entrar a tu cuenta';
   if (n.type === 'wk_run') return n.from_id ? `<strong>${from}</strong> · proceso` : 'Novedad en un proceso';
   if (n.type === 'task_auto') return 'Automatización de una tarea';
+  if (n.type === 'auto_rule') return 'Automatización';
   if (n.type === 'cal_remind') return 'Recordatorio de tu calendario';
   if (n.type === 'pay') return 'Finanzas y pagos';
   if (n.type === 'aff' || n.type === 'aff_apply') return 'Afiliados';
@@ -220,6 +222,7 @@ async function clickNotif(id, profileId, type = '', targetId = 0) {
   if (type === 'social_inbox' && targetId) { window.location.href = '/toolz/social/#inbox/c/' + targetId; fetchNotifs(true); return; }   // Social Studio · Inbox
   if (type === 'social') { window.location.href = '/toolz/social/#' + (targetId ? 'p/' + targetId : 'cuentas'); fetchNotifs(true); return; }   // Social Studio (SOCIAL_STUDIO.md)
   if (type === 'rentabilidad') { window.location.href = '/toolz/rentabilidad/#proyectos'; fetchNotifs(true); return; }
+  if (type === 'auto_rule') { window.location.href = '/toolz/automatizaciones/go.php' + (targetId ? '?run=' + targetId : ''); fetchNotifs(true); return; }   // AUTOMATIZACIONES.md
   if (type === 'aprobacion') { window.location.href = '/toolz/aprobaciones/' + (targetId ? '#r/' + targetId : ''); fetchNotifs(true); return; }
   if (type === 'propuesta') { window.location.href = '/toolz/propuestas/' + (targetId ? '#p/' + targetId : ''); fetchNotifs(true); return; }
   if (type === 'ventas') { window.location.href = '/toolz/ventas/' + (targetId ? '#d/' + targetId : '#hoy'); fetchNotifs(true); return; }   // Propuestas y Ventas (PROPUESTAS.md, VENTAS.md)

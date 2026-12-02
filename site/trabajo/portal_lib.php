@@ -113,6 +113,7 @@ function wk_install_v9(PDO $db): void {
     $db->exec("ALTER TABLE g7_wk_tickets ADD UNIQUE INDEX IF NOT EXISTS dedupe_key (dedupe_key)");
     $db->exec("ALTER TABLE g7_wk_tickets ADD INDEX IF NOT EXISTS committed_date (committed_date)");
     $db->exec("ALTER TABLE g7_wk_ticket_cats ADD INDEX IF NOT EXISTS parent_id (parent_id)");
+    $db->exec("ALTER TABLE g7_wk_dept ADD COLUMN IF NOT EXISTS tk_privacy VARCHAR(10) NOT NULL DEFAULT ''");   // tickets privados o públicos para otros departamentos
     // Los formularios que ya existían pasan al formato 2 y quedan publicados como versión 1 (D: el portal reemplaza al panel)
     $now = tk_now();
     foreach ($db->query('SELECT id, name, fields, active FROM g7_wk_forms WHERE schema_v < 2')->fetchAll(PDO::FETCH_ASSOC) as $f) {
@@ -172,6 +173,7 @@ function pt_dept_norm(array $r): array {
     $o = ['id' => (int)$r['id'], 'name' => (string)$r['name'], 'active' => (int)$r['active']];
     foreach (['portal_on', 'cap_day_min', 'safety_pct', 'reserve_pct', 'min_lead_h', 'max_lead_d', 'green_pct', 'yellow_pct', 'show_estimate', 'approval', 'auto_assign', 'position'] as $k) $o[$k] = (int)$r[$k];
     foreach (['description', 'icon', 'color', 'banner', 'visibility', 'overload', 'est_unit'] as $k) $o[$k] = (string)$r[$k];
+    $o['tk_privacy'] = (string)($r['tk_privacy'] ?? '');   // '' = la regla general, 'private' o 'public' (lib.php wk_tk_team_public)
     $o['requesters'] = json_decode((string)$r['requesters'], true) ?: ['teams' => [], 'users' => []];
     $o['hours'] = pt_clean_hours(json_decode((string)$r['hours'], true) ?: PT_DEFAULT_HOURS);
     return $o;

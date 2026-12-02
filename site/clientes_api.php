@@ -266,6 +266,7 @@ if ($act === 'save') {
                ->execute([json_encode($prev, JSON_UNESCAPED_UNICODE), json_encode($name, JSON_UNESCAPED_UNICODE), '%' . json_encode($prev, JSON_UNESCAPED_UNICODE) . '%']);
         } catch (Throwable $e) {}
         $db->prepare("UPDATE g7_clients SET $set, updated_at = NOW() WHERE id = ?")->execute([...array_values($f), $id]);
+        if (($prevRow['status'] ?? '') !== $f['status']) if (function_exists('g7_emit')) g7_emit('client.status', ['cliente_id' => $id, 'titulo' => $name, 'estado' => $f['status'], 'estado_anterior' => (string)($prevRow['status'] ?? ''), 'autor' => (int)$me['id'], 'link' => '/toolz/clientes.php?id=' . $id]);
     } else {
         if ($f['status'] !== 'terminado' && ($why = lic_can_add('clients', $db))) cli_fail($why);   // tope de clientes del plan
         $cols = array_keys($f);
@@ -273,6 +274,7 @@ if ($act === 'save') {
            ->execute([...array_values($f), (int)$me['id']]);
         $id = (int)$db->lastInsertId();
         cli_drive_init($db, $id, (int)$me['id']);   // su carpeta en Materiales, con Logos, Tipografías, etc.
+        if (function_exists('g7_emit')) g7_emit('client.created', ['cliente_id' => $id, 'titulo' => $name, 'estado' => $f['status'], 'autor' => (int)$me['id'], 'link' => '/toolz/clientes.php?id=' . $id]);
     }
     cf_set_values($db, 'client', $id, $custom);
     cli_out(['ok' => true, 'id' => $id]);

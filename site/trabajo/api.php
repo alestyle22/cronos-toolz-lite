@@ -64,15 +64,22 @@ function wk_req_log(PDO $db, int $id, ?int $uid, string $body, bool $internal = 
     $db->prepare('INSERT INTO g7_wk_req_msgs (request_id, user_id, body, internal, kind, created_at) VALUES (?, ?, ?, ?, ?, ?)')->execute([$id, $uid, $body, $internal ? 1 : 0, $kind, tk_now()]);
     $db->prepare('UPDATE g7_wk_requests SET updated_at = ? WHERE id = ?')->execute([tk_now(), $id]);
 }
-/** Ticket que alguien puede ver: quien lo abrió o quien atiende su departamento. */
-function wk_ticket(PDO $db, array $ctx, int $id): array {
+/**
+ * Ticket que alguien puede ver: quien lo abrió, quien atiende su departamento o quien está vinculado. $read = solo para leerlo:
+ * si el departamento tiene los tickets públicos (lib.php wk_tk_team_public), cualquiera lo abre en modo lectura (viewer).
+ */
+function wk_ticket(PDO $db, array $ctx, int $id, bool $read = false): array {
     $q = $db->prepare('SELECT t.*, c.name AS cat_name, c.color AS cat_color FROM g7_wk_tickets t LEFT JOIN g7_wk_ticket_cats c ON c.id = t.category_id WHERE t.id = ?');
     $q->execute([$id]); $t = $q->fetch(PDO::FETCH_ASSOC);
     if (!$t) wk_fail('Ese ticket no existe', 404);
     $t['agent'] = wk_tk_is_agent($db, $ctx, $t);   // misma regla que el portal (lib.php)
     // Colaboradores (tk_collab_lib.php): lo ven y responden, pero no ven las notas internas
     $t['collab'] = !$t['agent'] && (int)$t['requester_id'] !== $ctx['id'] && wk_tkc_is($db, (int)$t['id'], $ctx['id']);
-    if (!$t['agent'] && !$t['collab'] && (int)$t['requester_id'] !== $ctx['id']) wk_fail('Ese ticket no existe', 404);
+    $t['viewer'] = false;
+    if (!$t['agent'] && !$t['collab'] && (int)$t['requester_id'] !== $ctx['id']) {
+        if (!$read || !wk_tk_team_public($db, !empty($t['team_id']) ? (int)$t['team_id'] : null)) wk_fail('Ese ticket no existe', 404);
+        $t['viewer'] = true;   // público: lo lee, sin notas internas ni cambios
+    }
     foreach (['id', 'category_id', 'team_id', 'requester_id', 'assignee_id', 'escalated', 'breach_flags', 'task_id', 'form_id', 'paused_min'] as $k) $t[$k] = $t[$k] === null ? null : (int)$t[$k];
     return $t;
 }
@@ -828,7 +835,13 @@ case 'ev_get':   // lo necesario para calificar un ticket, o su calificación
 case 'ev_save':
     $t = wk_ticket($db, $ctx, (int)($in['id'] ?? 0));
     try { $r = wk_ev_save($db, $uid, $t['id'], (int)($in['stars'] ?? 0), (array)($in['scores'] ?? []), (string)($in['comment'] ?? '')); } catch (RuntimeException $e) { wk_fail($e->getMessage()); }
-    wk_out(['ok' => true, 'rating' => $r]);
+    // 5 estrellas: ofrecer un reconocimiento a quien lo atendió (entrega_lib.php)
+    $kd = null; if ((int)$r['stars'] === 5) { try { $kd = wk_ev_kudos_offer($db, wk_tk_row($db, $t['id']), $uid); } catch (Throwable $e) { $kd = null; } }
+    wk_out(['ok' => true, 'rating' => $r, 'kudos' => $kd]);
+case 'ev_kudos':     // el reconocimiento después de calificar con 5 estrellas
+    $t = wk_ticket($db, $ctx, (int)($in['id'] ?? 0));
+    try { $k = wk_ev_kudos_give($db, $uid, $t['id'], (int)($in['to'] ?? 0), (string)($in['badge'] ?? ''), (string)($in['message'] ?? ''), !empty($in['private'])); } catch (RuntimeException $e) { wk_fail($e->getMessage()); }
+    wk_out(['ok' => true] + $k);
 case 'ev_pending':   // pedidos cerrados sin calificar (Inicio y Mis solicitudes)
     wk_out(['pending' => wk_ev_pending($db, $uid)]);
 case 'ev_config':    // Tickets › Calificaciones: puntos por departamento y promedios
@@ -1042,6 +1055,10 @@ case 'tk_meta':
         $out['chat_min'] = wk_tk_chat_min($db);   // plazo de los tickets del chat (tareas rápidas)
         $out['delivery_tpl'] = (string)wk_cfg_get($db, 'work_delivery_tpl', '') ?: WK_DELIVERY_TPL;   // mensaje de entrega desde Promos
         $out['digest_hour'] = (int)wk_cfg_get($db, 'work_tk_digest_hour', '9');
+        // Privacidad entre departamentos (lib.php): la general y la de cada departamento ('' = la general)
+        $out['tk_private'] = wk_tk_private_default($db);
+        $out['esc'] = wk_tk_esc_cfg($db);   // escalamiento automático
+        $out['team_privacy'] = (object)array_map('strval', wk_tk_privacy_map($db));
     }
     // Respuestas rápidas y respuesta automática (trabajo/tk_canned_lib.php): las editan admins y directores
     try { require_once __DIR__ . '/tk_canned_lib.php'; $out['canned'] = tk_canned_all($db); $out['canned_edit'] = (bool)$ctx['all']; if ($ctx['all']) $out['autoreply'] = tk_autoreply_get($db); } catch (Throwable $e) { $out['canned'] = []; }
@@ -1091,6 +1108,21 @@ case 'tk_cfg_save':
     if (isset($in['chat_min'])) wk_cfg_put($db, 'work_tk_chat_min', (string)max(0, min(500000, (int)$in['chat_min'])));   // 0 = plazos de la categoría
     if (isset($in['delivery_tpl'])) wk_cfg_put($db, 'work_delivery_tpl', mb_substr(trim(strip_tags((string)$in['delivery_tpl'])), 0, 2000));
     if (isset($in['digest_hour'])) wk_cfg_put($db, 'work_tk_digest_hour', (string)max(-1, min(23, (int)$in['digest_hour'])));
+    if (isset($in['tk_private'])) wk_cfg_put($db, 'work_tk_private', !empty($in['tk_private']) ? '1' : '0');
+    if (isset($in['esc']) && is_array($in['esc'])) {   // escalamiento automático: si se escala, con qué plazo y cuánto después
+        wk_cfg_put($db, 'work_tk_esc_on', !empty($in['esc']['on']) ? '1' : '0');
+        wk_cfg_put($db, 'work_tk_esc_on_what', ($in['esc']['on_what'] ?? '') === 'response' ? 'response' : 'resolution');
+        wk_cfg_put($db, 'work_tk_esc_after_min', (string)max(0, min(43200, (int)($in['esc']['after_min'] ?? 0))));
+    }
+    if (isset($in['team_privacy']) && is_array($in['team_privacy'])) {
+        require_once __DIR__ . '/portal_lib.php';
+        wk_tk_privacy_map($db);   // asegura la columna
+        foreach ($in['team_privacy'] as $team => $v) {
+            $team = (int)$team; $v = in_array($v, ['private', 'public'], true) ? $v : '';
+            if (!$team || !pt_dept($db, $team)) continue;
+            $db->prepare('UPDATE g7_wk_dept SET tk_privacy = ? WHERE team_id = ?')->execute([$v, $team]);
+        }
+    }
     g7_audit('work_ticket_config', 'tickets', ['cats' => count($keep)], $uid);
     wk_out(['ok' => true]);
 
@@ -1154,10 +1186,11 @@ case 'tickets':
     $box = (string)($in['box'] ?? 'mine');
     wk_tkc_install($db);
     if ($box === 'collab') { $w[] = 't.id IN (SELECT ticket_id FROM g7_wk_ticket_collabs WHERE user_id = ?)'; $args[] = $uid; }   // donde colaboro
-    elseif ($box === 'mine' || !$agentAny) { $w[] = '(t.requester_id = ? OR t.id IN (SELECT ticket_id FROM g7_wk_ticket_collabs WHERE user_id = ?))'; $args[] = $uid; $args[] = $uid; $box = 'mine'; }
+    elseif (!$agentAny) { $w[] = wk_tk_scope_sql($db, $ctx, true); $box = 'mine'; }   // no atiende departamentos: todo lo que lo vincula
+    elseif ($box === 'mine') { $w[] = '(t.requester_id = ? OR t.id IN (SELECT ticket_id FROM g7_wk_ticket_collabs WHERE user_id = ?))'; $args[] = $uid; $args[] = $uid; }
     else {
-        $teams = wk_agent_teams($ctx);
-        if ($teams !== null) $w[] = '(t.team_id IN (' . wk_ints($teams) . ') OR t.assignee_id = ' . $uid . ')';
+        // Su departamento, los departamentos con tickets públicos y los tickets que lo vinculan (lib.php wk_tk_scope_sql)
+        if (($scope = wk_tk_scope_sql($db, $ctx)) !== null) $w[] = $scope;
         if ($box === 'assigned') { $w[] = 't.assignee_id = ?'; $args[] = $uid; }
         if ($box === 'unassigned') $w[] = 't.assignee_id IS NULL';
         if ($box === 'base') $w[] = "t.origin = 'base'";
@@ -1215,7 +1248,7 @@ case 'tickets':
     // Contadores de la bandeja del agente
     $cnt = null;
     if ($agentAny) {
-        $tw = $ctx['all'] ? '1' : '(t.team_id IN (' . wk_ints($ctx['teams']) . ') OR t.assignee_id = ' . $uid . ')';
+        $tw = wk_tk_scope_sql($db, $ctx) ?? '1';
         $cnt = $db->query("SELECT SUM(t.status IN ('abierto','en_curso','esperando')) AS open, SUM(t.status IN ('abierto','en_curso','esperando') AND t.assignee_id IS NULL) AS unassigned,
             SUM(t.status IN ('abierto','en_curso','esperando') AND t.assignee_id = $uid) AS mine,
             SUM($late) AS breached, SUM(t.status IN ('abierto','en_curso','esperando') AND t.origin = 'base') AS base,
@@ -1245,7 +1278,7 @@ case 'ticket_get':
     wk_sla_sweep($db);
     $wb = wb_enabled();
     if ($wb) wb_sync($db);
-    $t = wk_ticket($db, $ctx, (int)($in['id'] ?? 0));
+    $t = wk_ticket($db, $ctx, (int)($in['id'] ?? 0), true);
     wk_tk_mirror($db, $t['id']);   // por si algo entró sin pasar por la tarea
     if ($wb && !empty($t['base_info'])) {
         // Origen en el base y estado de lo que se mandó desde acá (pendiente o rechazado)
@@ -1290,17 +1323,25 @@ case 'ticket_get':
     }
     $boards = $t['agent'] ? array_map(fn($b) => ['id' => (int)$b['id'], 'name' => $b['name']], $db->query('SELECT b.id, b.name FROM g7_wk_boards b WHERE b.archived = 0 AND ' . wk_board_where($ctx) . ' ORDER BY b.is_default DESC, b.name')->fetchAll(PDO::FETCH_ASSOC)) : [];
     try { require_once __DIR__ . '/tk_links_lib.php'; $t['links'] = wk_tk_links($db, $t['id'], $uid); } catch (Throwable $e) { $t['links'] = []; }   // clientes y contenidos vinculados
+    // Adjuntos (del formulario y de la conversación) y "Lo que pidió" por secciones (tk_files_lib.php)
+    require_once __DIR__ . '/tk_files_lib.php';
+    $t['files'] = wk_tkf_list($db, (int)$t['id'], (bool)$t['agent']);
+    try { $t['req'] = wk_tkf_request($db, $t, $cfg); } catch (Throwable $e) { $t['req'] = []; }
     // Colaboradores: quién está y si esta persona puede sumar o quitar (quien atiende y quien lo pidió)
     $t['collabs'] = wk_tkc_ids($db, $t['id']);
     $t['can_collab'] = $t['agent'] || (int)$t['requester_id'] === $uid;
+    $t['readonly'] = $t['viewer'];   // ticket público de otro departamento: solo lectura
     wk_out(['ticket' => $t, 'status' => wk_st('tickets'), 'now' => tk_now(), 'boards' => $boards]);
 
 case 'ticket_msg':
     $t = wk_ticket($db, $ctx, (int)($in['id'] ?? 0));
-    $body = wk_str($in['body'] ?? '', 20000); if ($body === '') wk_fail('Escribe algo');
+    $body = wk_str($in['body'] ?? '', 20000);
+    $files = array_values(array_filter((array)($in['files'] ?? []), fn($x) => is_string($x) || is_array($x)));
+    if ($body === '' && !$files) wk_fail('Escribe algo o adjunta un archivo');
     $internal = $t['agent'] && !empty($in['internal']);
     // Mismo camino que un comentario de la tarea: primera respuesta, estado y, si vino del base, la respuesta le llega a la agencia
-    [$mid, $up] = wk_tk_post($db, $t, $uid, $body, $internal, $t['agent'], null, wk_me_name($me));
+    [$mid, $up] = wk_tk_post($db, $t, $uid, $body !== '' ? $body : '(adjuntó ' . count($files) . ' archivo' . (count($files) > 1 ? 's' : '') . ')', $internal, $t['agent'], null, wk_me_name($me));
+    if ($files) { require_once __DIR__ . '/tk_files_lib.php'; try { wk_tkf_attach($db, (int)$t['id'], $files, $uid, (int)$mid, $internal); } catch (RuntimeException $e) { wk_fail($e->getMessage()); } }
     wk_tk_mirror($db, $t['id']);   // queda también en los comentarios de su tarea
     if (isset($up['status'])) wk_task_from_tk($db, $t['id'], $uid);
     $t = wk_tk_row($db, $t['id']);
