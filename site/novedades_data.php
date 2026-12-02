@@ -12,6 +12,24 @@
  * Doc: toolz/NOVEDADES.md
  */
 return [
+    '1.0.89' => [
+        'date' => '2026-12-02',
+        'title' => 'Tu agencia, más en piloto automático',
+        'slides' => [
+            ['icon' => 'fa-bell', 'color' => '#8b5cf6', 'title' => 'Recordatorios a los clientes que no responden',
+             'text' => 'Si mandaste una pieza para aprobar y el cliente no contesta en 3 días, Cronos le manda un recordatorio por mail. Como mucho dos, y te avisa cuando lo hace.',
+             'chips' => [['fa-envelope', 'Mail automático'], ['fa-clock', 'A los 3 días'], ['fa-circle-check', 'Menos esperas']],
+             'link' => '/toolz/aprobaciones/', 'module' => 'aprobaciones'],
+            ['icon' => 'fa-scale-balanced', 'color' => '#f59e0b', 'title' => 'Aviso antes de pasarte de horas',
+             'text' => 'Cuando un proyecto usa el 80 % de las horas presupuestadas, te llega un aviso. Y otro si se pasa, para que hables con el cliente a tiempo.',
+             'chips' => [['fa-gauge-high', '80 % y 100 %'], ['fa-diagram-project', 'Por proyecto'], ['fa-bell', 'En la campana']],
+             'link' => '/toolz/rentabilidad/#proyectos', 'module' => 'rentabilidad'],
+            ['icon' => 'fa-chart-line', 'color' => '#0866ff', 'title' => 'Inversión publicitaria día por día',
+             'text' => 'Los informes con Meta Ads y Google Ads suman un gráfico de cuánto se invirtió cada día, con el color de la marca del cliente.',
+             'chips' => [['fa-bullhorn', 'Meta Ads'], ['fa-magnifying-glass-dollar', 'Google Ads'], ['fa-file-pdf', 'También en el PDF']],
+             'link' => '/toolz/social/anuncios.php', 'module' => 'social'],
+        ],
+    ],
     '1.0.88' => [
         'date' => '2026-12-02',
         'title' => 'Propuestas, ventas, aprobaciones y más para tu agencia',

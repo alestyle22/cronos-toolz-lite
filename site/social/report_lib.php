@@ -281,7 +281,7 @@ function ss_rep_html(array $r, bool $public = false): string {
                 . implode(' · ', array_map(fn($k, $v) => $h(SS_AN_POST_METRICS[$k] ?? $k) . ': ' . ss_rep_nf($v), array_keys($p['metrics']), $p['metrics'])) . ($p['engagement'] !== null ? ' · Engagement: ' . str_replace('.', ',', (string)$p['engagement']) . '%' : '')
                 . '</p>' . ($p['permalink'] ? '<a href="' . $h($p['permalink']) . '">Ver la publicación</a>' : '') . '</div></div>', array_slice($an['top'], 0, 6))) . '</div></section>'; break;
         case 'ads':
-            if (!empty($snap['ads']['accounts'])) $out[] = ss_rep_ads_html($snap['ads'], $h, $delta);
+            if (!empty($snap['ads']['accounts'])) $out[] = ss_rep_ads_html($snap['ads'], $h, $delta, $col);   // el gráfico usa el color de la marca del cliente
             break;
         case 'goals':
             if (empty($an['goals'])) break;
@@ -306,7 +306,7 @@ function ss_rep_sources(array $snap): string {
 function ss_rep_money(string $cur, $v): string { return $v === null ? '—' : $cur . ' ' . number_format((float)$v, 2, ',', '.'); }
 function ss_rep_pct($v): string { return $v === null ? '—' : str_replace('.', ',', (string)$v) . '%'; }
 /** Sección "Publicidad" en HTML: tarjetas por moneda y la tabla por cuenta. */
-function ss_rep_ads_html(array $ads, callable $h, callable $delta): string {
+function ss_rep_ads_html(array $ads, callable $h, callable $delta, string $col = '#ff6600'): string {
     $nf = fn($v) => ss_rep_nf($v);
     // En los costos, subir es malo: mismo número y flecha, color invertido
     $dc = fn($d) => strtr($delta($d), ['class="d up"' => 'class="d down"', 'class="d down"' => 'class="d up"']);
@@ -318,6 +318,9 @@ function ss_rep_ads_html(array $ads, callable $h, callable $delta): string {
         if ($t['results'] > 0) { $k[] = ['Resultados', number_format((float)$t['results'], $t['results'] == floor($t['results']) ? 0 : 1, ',', '.'), $t['delta']['results']]; $k[] = ['Costo por resultado', ss_rep_money($cur, $t['cpr']), $t['delta']['cpr'], true]; }
         $o .= (count($ads['currencies']) > 1 ? '<p class="k">En ' . $h($cur) . '</p>' : '') . '<div class="kpis">'
             . implode('', array_map(fn($x) => '<div class="kpi"><small>' . $h($x[0]) . '</small><b>' . $h($x[1]) . '</b>' . (!empty($x[3]) ? $dc($x[2]) : $delta($x[2])) . '</div>', $k)) . '</div>';
+    }
+    if (!empty($ads['daily']) && count($ads['daily']['labels']) > 1) {
+        $o .= '<h3 class="sub">Inversión por día' . (count($ads['currencies']) > 1 ? ' (' . $h($ads['daily']['currency']) . ')' : '') . '</h3>' . ss_svg_line($ads['daily']['labels'], $ads['daily']['spend'], null, $col);
     }
     if (count($ads['accounts']) > 1 || count($ads['networks']) > 1) {
         $o .= '<table><tr><th>Cuenta</th><th class="r">Inversión</th><th class="r">Impresiones</th><th class="r">Clics</th><th class="r">CTR</th><th class="r">Resultados</th></tr>'
@@ -421,6 +424,15 @@ function ss_rep_pdf(array $r): string {
                     if (++$i % 3 === 0) $y += 70;
                 }
                 if ($i % 3) $y += 70;
+            }
+            if (!empty($snap['ads']['daily']) && count($snap['ads']['daily']['labels']) > 1) {
+                $dl = $snap['ads']['daily']; $need(190);
+                $pdf->text($M, $y + 10, 'Inversión por día' . (count($snap['ads']['currencies']) > 1 ? ' (' . $dl['currency'] . ')' : ''), 10, '#111111', true); $y += 18;
+                $max = max(1, max($dl['spend'])); $nn = count($dl['spend']); $bw = ($W - 2 * $M) / max(1, $nn);
+                foreach ($dl['spend'] as $i => $v) if ($v > 0) { $bh = $v / $max * 140; $pdf->rect($M + $i * $bw + 0.5, $y + 150 - $bh, max(1, $bw - 1), $bh, $col); }
+                $pdf->line($M, $y + 150, $W - $M, $y + 150, '#9ca3af');
+                $pdf->text($M, $y + 164, date('d/m', strtotime($dl['labels'][0])), 8, '#6b7280'); $pdf->text($W - $M, $y + 164, date('d/m', strtotime(end($dl['labels']))), 8, '#6b7280', false, 'R');
+                $pdf->text($M, $y + 8, 'Máx. ' . ss_rep_money($dl['currency'], $max), 8, '#6b7280'); $y += 176;
             }
             if (count($snap['ads']['accounts']) > 1 || count($snap['ads']['networks']) > 1) {
                 $cols = [['Inversión', fn($a) => ss_rep_money($a['currency'], $a['spend'])], ['Impresiones', fn($a) => ss_rep_nf($a['impressions'])], ['Clics', fn($a) => ss_rep_nf($a['clicks'])], ['Resultados', fn($a) => $a['results'] > 0 ? ss_rep_nf($a['results']) : '—']];

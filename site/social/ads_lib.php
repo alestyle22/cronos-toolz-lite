@@ -355,7 +355,20 @@ function ads_report(PDO $db, string $scope, int $sid, string $from, string $to, 
     }
     $out['networks'] = array_keys($out['networks']);
     usort($out['accounts'], fn($x, $y) => $y['spend'] <=> $x['spend']);
+    $out['daily'] = ads_daily($db, $accs, $out['currencies'], $from, $to);
     return $out;
+}
+/** Inversión por día en la moneda con más gasto (para el gráfico del informe; con más de una moneda no se mezclan). */
+function ads_daily(PDO $db, array $accs, array $currencies, string $from, string $to): ?array {
+    if (!$currencies || (strtotime($to) - strtotime($from)) / 86400 > 400) return null;
+    uasort($currencies, fn($a, $b) => $b['spend'] <=> $a['spend']); $cur = array_key_first($currencies);
+    if ($currencies[$cur]['spend'] <= 0) return null;
+    $ids = array_map(fn($a) => (int)$a['id'], array_filter($accs, fn($a) => $a['currency'] === $cur));
+    $q = $db->prepare('SELECT day, SUM(spend) s, SUM(results) r FROM g7_ads_daily WHERE account_id IN (' . implode(',', $ids) . ') AND day BETWEEN ? AND ? GROUP BY day');
+    $q->execute([$from, $to]); $by = []; foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $by[$r['day']] = [(float)$r['s'], (float)$r['r']];
+    $labels = []; $spend = []; $res = [];
+    for ($d = strtotime($from); $d <= strtotime($to); $d += 86400) { $k = date('Y-m-d', $d); $labels[] = $k; $spend[] = round($by[$k][0] ?? 0, 2); $res[] = $by[$k][1] ?? 0; }
+    return ['currency' => $cur, 'labels' => $labels, 'spend' => $spend, 'results' => $res];
 }
 /** Líneas para el resumen automático del informe (solo lo que dicen los datos). */
 function ads_summary_lines(array $ads): array {

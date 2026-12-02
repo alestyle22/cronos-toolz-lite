@@ -75,6 +75,7 @@ function notifIcon(type) {
   if (type === 'social') return '<i class="fa-solid fa-share-nodes" style="color:#ec4899"></i>';
   if (type === 'propuesta') return '<i class="fa-solid fa-file-signature" style="color:#22c55e"></i>';   // PROPUESTAS.md
   if (type === 'ventas') return '<i class="fa-solid fa-filter-circle-dollar" style="color:#3b82f6"></i>';   // VENTAS.md
+  if (type === 'rentabilidad') return '<i class="fa-solid fa-scale-balanced" style="color:#f59e0b"></i>';   // RENTABILIDAD.md
   if (type === 'aprobacion') return '<i class="fa-solid fa-circle-check" style="color:#22c55e"></i>';   // APROBACIONES.md
   if (type === 'social_inbox') return '<i class="fa-solid fa-inbox" style="color:#ec4899"></i>';
   if (type === 'social_report') return '<i class="fa-solid fa-file-lines" style="color:#ec4899"></i>';
@@ -103,6 +104,7 @@ function notifText(n) {
   if (n.type === 'propuesta') return 'Propuestas';
   if (n.type === 'ventas') return 'Ventas';
   if (n.type === 'aprobacion') return 'Aprobaciones';
+  if (n.type === 'rentabilidad') return 'Rentabilidad';
   if (n.type === 'social_report') return 'Informe de Social Studio';
   if (n.type === 'social_inbox') return n.from_id ? `<strong>${from}</strong> · Inbox` : 'Inbox de Social Studio';
   if (n.type === 'social') return n.from_id ? `<strong>${from}</strong> · Social Studio` : 'Social Studio';
@@ -217,6 +219,7 @@ async function clickNotif(id, profileId, type = '', targetId = 0) {
   if (type === 'social_report' && targetId) { window.location.href = '/toolz/social/#informes/' + targetId; fetchNotifs(true); return; }   // Social Studio · automatic report
   if (type === 'social_inbox' && targetId) { window.location.href = '/toolz/social/#inbox/c/' + targetId; fetchNotifs(true); return; }   // Social Studio · Inbox
   if (type === 'social') { window.location.href = '/toolz/social/#' + (targetId ? 'p/' + targetId : 'cuentas'); fetchNotifs(true); return; }   // Social Studio (SOCIAL_STUDIO.md)
+  if (type === 'rentabilidad') { window.location.href = '/toolz/rentabilidad/#proyectos'; fetchNotifs(true); return; }
   if (type === 'aprobacion') { window.location.href = '/toolz/aprobaciones/' + (targetId ? '#r/' + targetId : ''); fetchNotifs(true); return; }
   if (type === 'propuesta') { window.location.href = '/toolz/propuestas/' + (targetId ? '#p/' + targetId : ''); fetchNotifs(true); return; }
   if (type === 'ventas') { window.location.href = '/toolz/ventas/' + (targetId ? '#d/' + targetId : '#hoy'); fetchNotifs(true); return; }   // Propuestas y Ventas (PROPUESTAS.md, VENTAS.md)

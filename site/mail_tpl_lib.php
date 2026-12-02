@@ -62,6 +62,8 @@ function g7_mail_catalog(): array {
         'review.request' => ['Aprobaciones', 'Pieza para aprobar', 'El cliente', ['cliente', 'sitio', 'pieza', 'version'],
             'Para revisar: {pieza}', 'Tenés una pieza para revisar', "Hola {cliente}, te compartimos «{pieza}» ({version}) para que la revises.
 Marcá sobre la pieza lo que quieras cambiar, o aprobala desde el botón.", 'Revisar y aprobar'],
+        'review.reminder' => ['Aprobaciones', 'Recordatorio de una pieza sin respuesta', 'El cliente', ['cliente', 'sitio', 'pieza', 'version', 'dias'],
+            'Recordatorio: {pieza} espera tu revisión', '{pieza} espera tu revisión', "Hola {cliente}, hace {dias} días te compartimos «{pieza}» ({version}) y todavía no la revisaste.\nCon tu aprobación o tus comentarios seguimos adelante.", 'Revisar y aprobar'],
         'review.answer' => ['Aprobaciones', 'El cliente respondió una revisión', 'Quien subió la pieza', ['nombre', 'aviso', 'pieza', 'sitio'],
             '{aviso}', 'Novedad en «{pieza}»', 'Hola {nombre}, {aviso}', 'Abrir la revisión'],
     ];

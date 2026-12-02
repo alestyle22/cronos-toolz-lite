@@ -205,9 +205,9 @@ if (function_exists('g7_href_visible') && !g7_href_visible((int)($currentUser['i
   if (g7_site_has('clientes') && is_file(__DIR__.'/facturacion/cobros_lib.php') && (int)g7_cfg('fb_schema', 0) && time() - (int)g7_cfg('fb_rec_at', 0) >= 1800) {
     try { require_once __DIR__.'/facturacion/cobros_lib.php'; fb_rec_maybe_run($_tb_db); } catch (Throwable $e) { error_log('[cobros] ' . $e->getMessage()); }
   }
-  // Freelancers (FREELANCERS.md): desactiva a quien se le venció el acceso y recorta los módulos nuevos (como mucho cada 10 minutos)
-  if (is_file(__DIR__.'/freelancers/lib.php') && (int)g7_cfg('fl_schema', 0) && time() - (int)g7_cfg('fl_sweep_at', 0) >= 600) {
-    try { require_once __DIR__.'/freelancers/lib.php'; fl_sweep($_tb_db); } catch (Throwable $e) { error_log('[freelancers] ' . $e->getMessage()); }
+  // Módulos para agencias (agencias_sweep.php): freelancers vencidos, recordatorios de Aprobaciones y alertas de presupuesto (como mucho cada 10 minutos)
+  if (is_file(__DIR__.'/agencias_sweep.php') && time() - (int)g7_cfg('ag_sweep_at', 0) >= 600) {
+    try { require_once __DIR__.'/agencias_sweep.php'; ag_sweep($_tb_db); } catch (Throwable $e) { error_log('[agencias] ' . $e->getMessage()); }
   }
   // Integraciones (Admin › Integraciones): copia a Google Calendar cada 10 minutos y métricas de YouTube una vez por día
   if ((is_file(__DIR__.'/_private/integrations.php') || is_file(__DIR__.'/_private/integrations.json')) && is_file(__DIR__.'/integraciones/gcal.php') && time() - (int)g7_cfg('gc_sync_at', 0) >= 600) {
