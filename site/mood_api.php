@@ -17,7 +17,13 @@ $state = fn() => ['mine' => mood_mine($db, $uid)] + ($admin ? ['team' => mood_te
 try {
     switch ((string)($in['action'] ?? '')) {
         case 'get': $out($state());
-        case 'set': mood_set($db, $uid, (int)($in['mood'] ?? 0), $in['reasons'] ?? []); $out(['ok' => true] + $state());
+        case 'set': $rw = mood_set($db, $uid, (int)($in['mood'] ?? 0), $in['reasons'] ?? []);
+            $_SESSION['g7_mood_quiet_until'] = time() + MOOD_EVERY;   // la tarjeta de las páginas (topbar.php) ya no pregunta
+            $out(['ok' => true, 'reward' => $rw] + $state());
+        case 'reasons':   // motivos después de responder con un clic desde la tarjeta (g7-mood-nudge.js): solo cambia los motivos de la respuesta vigente
+            mood_set_reasons($db, $uid, $in['reasons'] ?? []); $out(['ok' => true] + $state());
+        case 'snooze':    // "Ahora no" en la tarjeta: hasta mañana
+            mood_snooze($db, $uid); $_SESSION['g7_mood_quiet_until'] = strtotime('tomorrow'); $out(['ok' => true]);
     }
     $out(['error' => 'Acción desconocida.'], 400);
 } catch (RuntimeException $e) { $out(['error' => $e->getMessage()], 400); }

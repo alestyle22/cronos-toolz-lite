@@ -589,6 +589,12 @@ html:is(.theme-light,.theme-sand,.theme-sky,.theme-lilac,.theme-mint,.theme-saku
 @keyframes d3MdBeat{0%,40%,100%{transform:scale(1)}10%{transform:scale(1.28)}20%{transform:scale(1)}30%{transform:scale(1.2)}}
 @keyframes d3MdBeatRing{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--m) 50%,transparent)}70%,100%{box-shadow:0 0 0 12px color-mix(in srgb,var(--m) 0%,transparent)}}
 .d3-md-btn.done{border-color:color-mix(in srgb,var(--m) 35%,transparent)}
+.d3-md-fire{font-style:normal;font-weight:800;font-size:11.5px;color:#fb923c;display:inline-flex;align-items:center;gap:3px;margin-left:2px}
+.d3-md-fire i{color:#fb923c!important;font-size:11px}
+.d3-md-q .d3-md-streak,.d3-md-q .d3-md-teamn{display:block;margin-top:4px;font-size:11.5px}
+.d3-md-streak{color:#fb923c;font-weight:600}.d3-md-teamn{color:var(--g7-text-3)}
+.d3-md-rw{display:flex;flex-direction:column;gap:3px;margin:10px 0 2px;padding:9px 12px;border-radius:12px;background:var(--g7-bg-3);font-size:12.5px}
+.d3-md-xp{font-weight:800;color:#f5c542}.d3-md-bonus{font-weight:700;color:#fb923c}.d3-md-ach{color:var(--g7-text-3)}.d3-md-ach i{color:#d08a4d;margin-right:3px}
 .d3-md-btn:hover i{transform:scale(1.15)}
 .d3-md-dlg{width:min(600px,calc(100vw - 24px))}
 .d3-md-dlg .d3-md{display:block;padding:0;border:0;background:none;border-radius:0}
@@ -1091,7 +1097,8 @@ html:is(.theme-light,.theme-sand,.theme-sky,.theme-lilac,.theme-mint,.theme-saku
       $mdCur = $mdState['mine']['current']; $mdLv = $mdCur ? MOOD_LEVELS[$mdCur['mood']] : null;
       $mdBtn = '<button type="button" class="d3-cust-btn d3-md-btn' . ($mdState['mine']['can'] ? ' beat' : ' done') . '" id="d3-md-btn"'
           . ($mdLv ? ' style="--m:' . $mdLv['color'] . '"' : '') . ' title="' . ($mdState['mine']['can'] ? 'Cuéntanos cómo estás hoy' : 'Ya respondiste: puedes volver a hacerlo en ' . (int)$mdState['mine']['wait_h'] . ' h') . '">'
-          . '<i class="fa-solid ' . ($mdLv ? $mdLv['icon'] : 'fa-heart') . '"></i><span>' . ($mdLv ? 'Hoy: ' . htmlspecialchars($mdLv['label']) : '¿Cómo estás hoy?') . '</span></button>';
+          . '<i class="fa-solid ' . ($mdLv ? $mdLv['icon'] : 'fa-heart') . '"></i><span>' . ($mdLv ? 'Hoy: ' . htmlspecialchars($mdLv['label']) : '¿Cómo estás hoy?') . '</span>'
+          . (($mdState['mine']['streak'] ?? 0) > 1 ? '<em class="d3-md-fire" title="' . (int)$mdState['mine']['streak'] . ' días seguidos"><i class="fa-solid fa-fire"></i>' . (int)$mdState['mine']['streak'] . '</em>' : '') . '</button>';
       $mdDlg = '<dialog class="d3-cust d3-md-dlg" id="d3-md-dlg" aria-labelledby="d3-md-t"><div class="d3-cust-in">'
           . '<div class="d3-cust-h"><h3 id="d3-md-t"><i class="fa-solid fa-heart-pulse" style="color:#f472b6"></i> ¿Cómo estás hoy?</h3><button type="button" class="d3-cust-btn" style="height:32px;padding:0 10px" data-x aria-label="Cerrar"><i class="fa-solid fa-xmark"></i></button></div>'
           . '<div class="d3-cust-b"><div class="d3-md" id="d3-mood" data-state="' . htmlspecialchars(json_encode($mdState, JSON_UNESCAPED_UNICODE)) . '" data-cfg="' . htmlspecialchars(json_encode($mdCfg, JSON_UNESCAPED_UNICODE)) . '"></div></div>'

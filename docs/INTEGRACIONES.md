@@ -375,3 +375,7 @@ Pruebas:
 ## Mercado de integraciones
 
 Arriba de Admin › Integraciones hay un catálogo por categoría (Pagos, Productividad, Comunicación, Facturación fiscal, IA y contenido, Inmobiliarias, Video, Próximamente) con el estado real de cada una (`int_market()` en `integraciones/lib.php`, categorías en `INT_CATS`). Las de este registro llevan a su tarjeta; Jira, Monday e IA abren su sección del admin (no se reescribieron); los medios de pago abren Finanzas y pagos › Medios de pago (ver PAGOS.md). Solo informa si hay claves guardadas: nunca las lee para mostrarlas.
+
+## Meta Ads y Google Ads (2026-12-02)
+
+Categoría "Publicidad": `meta_ads` (token de usuario del sistema) y `google_ads` (OAuth de un admin en `google_ads_oauth.php` + developer token). Las usa Social Studio para los informes: ver `INFORMES.md`.

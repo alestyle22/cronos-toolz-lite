@@ -226,6 +226,7 @@ const CM_PARTS = [
     'coffee'   => ['Café de la semana', 'fa-mug-hot', 'Cada lunes arma parejas al azar para charlar 15 minutos.', 'Participación'],
     'kudos'    => ['Reconocimientos', 'fa-award', 'El botón Reconocer, sus publicaciones y el ranking de los más reconocidos.', 'Participación'],
     'trending' => ['Tendencias', 'fa-fire', 'Las publicaciones con más reacciones de las últimas dos semanas.', 'Participación'],
+    'mood'     => ['Preguntar cómo están al entrar', 'fa-heart-pulse', 'Una tarjeta chica con las caritas de "¿Cómo estás hoy?" en cualquier página, una vez por día. El botón del Inicio queda siempre.', 'Participación'],
     'birthday' => ['Cumpleaños', 'fa-cake-candles', 'Publicación y aviso a todo el equipo el día del cumpleaños.', 'Fechas'],
     'anniv'    => ['Aniversarios en el equipo', 'fa-champagne-glasses', 'Publicación cuando alguien cumple años en el equipo.', 'Fechas'],
     'content'  => ['Contenidos nuevos', 'fa-layer-group', 'Publica solo cuando alguien sube una promo, un lanzamiento o un mailing.', 'Novedades automáticas'],

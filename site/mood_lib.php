@@ -76,7 +76,98 @@ function mood_set(PDO $db, int $uid, int $mood, $reasons = [], ?int $now = null)
     $st = $db->prepare('INSERT INTO g7_mood (user_id, day, mood, reasons, updated_at) VALUES (?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE mood = VALUES(mood), reasons = VALUES(reasons), updated_at = VALUES(updated_at)');
     $st->execute([$uid, $day, $mood, implode(',', $rs), date('Y-m-d H:i:s', $now)]);
-    return ['day' => $day, 'mood' => $mood, 'reasons' => $rs];
+    // Premio en el momento: racha, XP del día (+ bono de racha) y cuánto falta para el próximo logro
+    $streak = mood_streak($db, $uid, $now);
+    $rw = mood_reward($db, $uid, $day, $streak);
+    return ['day' => $day, 'mood' => $mood, 'reasons' => $rs, 'streak' => $streak, 'xp' => $rw['xp'], 'bonus' => $rw['bonus'], 'next_ach' => mood_next_ach($db, $uid)];
+}
+
+// ── Incentivos (2026-12-02): racha, XP, próximo logro y cuántos respondieron hoy ─────────────────────────────
+const MOOD_XP_DAY = 5;                                   // por responder (una vez por día)
+const MOOD_XP_STREAK = [3 => 15, 7 => 40, 30 => 150];     // bono al llegar a esa racha
+const MOOD_ACH_STEPS = [1, 10, 50, 150];                  // respaldo si no está el catálogo de logros (G7_ACH['mood'])
+
+/**
+ * Racha: días respondidos seguidos, contando hacia atrás desde hoy. Hoy sin responder no corta (todavía puede);
+ * un sábado o domingo sin respuesta tampoco (se saltea: no se trabaja). Cualquier otro día vacío la corta.
+ */
+function mood_streak(PDO $db, int $uid, ?int $now = null): int {
+    mood_install($db);
+    $today = date('Y-m-d', $now ?? time());
+    $st = $db->prepare('SELECT day FROM g7_mood WHERE user_id = ? AND day BETWEEN ? AND ?');
+    $st->execute([$uid, date('Y-m-d', strtotime("$today -400 days")), $today]);
+    $has = array_flip(array_map('strval', $st->fetchAll(PDO::FETCH_COLUMN)));
+    $n = 0;
+    for ($i = 0; $i <= 400; $i++) {
+        $d = date('Y-m-d', strtotime("$today -$i days"));
+        if (isset($has[$d])) { $n++; continue; }
+        if ($i === 0 || (int)date('N', strtotime($d)) >= 6) continue;
+        break;
+    }
+    return $n;
+}
+/** Cuántas personas respondieron hoy. Solo el número (nunca quiénes) y solo si son al menos MOOD_MIN_GROUP; si no, null. */
+function mood_today_count(PDO $db, ?int $now = null, int $min = MOOD_MIN_GROUP): ?int {
+    mood_install($db);
+    $st = $db->prepare('SELECT COUNT(DISTINCT user_id) FROM g7_mood WHERE day = ?');
+    $st->execute([date('Y-m-d', $now ?? time())]);
+    $n = (int)$st->fetchColumn();
+    return $n >= $min ? $n : null;
+}
+/** Próximo nivel del logro "Termómetro": ['name', 'left' (días que faltan), 'next' (meta)] o null si ya tiene todos. */
+function mood_next_ach(PDO $db, int $uid): ?array {
+    mood_install($db);
+    $steps = defined('G7_ACH') && isset(G7_ACH['mood'][4]) ? G7_ACH['mood'][4] : MOOD_ACH_STEPS;
+    $name = defined('G7_ACH') && isset(G7_ACH['mood'][2]) ? G7_ACH['mood'][2] : 'Termómetro';
+    $st = $db->prepare('SELECT COUNT(*) FROM g7_mood WHERE user_id = ?'); $st->execute([$uid]); $n = (int)$st->fetchColumn();
+    foreach ($steps as $i => $need) if ($n < $need) return ['name' => $name, 'level' => $i + 1, 'left' => $need - $n, 'next' => $need, 'done' => $n];
+    return null;
+}
+/**
+ * Premio por responder: XP del día y bono de racha, una sola vez por día (se fija en g7_xp_log por el motivo
+ * 'animo:YYYY-MM-DD'). Devuelve ['xp' => total dado ahora, 'bonus' => racha premiada o 0].
+ */
+function mood_reward(PDO $db, int $uid, string $day, int $streak): array {
+    $out = ['xp' => 0, 'bonus' => 0];
+    if (!function_exists('g7AwardXP') && is_file(__DIR__ . '/gamification.php')) require_once __DIR__ . '/gamification.php';
+    if (!function_exists('g7AwardXP')) return $out;
+    try {
+        $q = $db->prepare('SELECT COUNT(*) FROM g7_xp_log WHERE user_id = ? AND reason = ?'); $q->execute([$uid, 'animo:' . $day]);
+        if ($q->fetchColumn()) return $out;
+        $xp = MOOD_XP_DAY + (MOOD_XP_STREAK[$streak] ?? 0);
+        g7AwardXP($db, $uid, $xp, 'animo:' . $day);
+        $out = ['xp' => $xp, 'bonus' => isset(MOOD_XP_STREAK[$streak]) ? $streak : 0];
+    } catch (Throwable $e) {}
+    return $out;
+}
+
+/** Motivos de la respuesta vigente (la de las últimas 24 h), para agregarlos después de responder con un clic. */
+function mood_set_reasons(PDO $db, int $uid, $reasons, ?int $now = null): array {
+    mood_install($db);
+    $now = $now ?? time(); $last = mood_last_at($db, $uid);
+    if ($last === null || $now - $last >= MOOD_EVERY) throw new RuntimeException('Primero elige una carita.');
+    $rs = mood_clean_reasons($reasons);
+    $db->prepare('UPDATE g7_mood SET reasons = ? WHERE user_id = ? AND updated_at = ?')->execute([implode(',', $rs), $uid, date('Y-m-d H:i:s', $last)]);
+    return $rs;
+}
+/** "Ahora no" en la tarjeta: no la vuelve a mostrar hasta mañana (preferencia mood_snooze = la fecha de hoy). */
+function mood_snooze(PDO $db, int $uid, ?int $now = null): void {
+    $day = date('Y-m-d', $now ?? time());
+    $db->prepare("DELETE FROM g7_user_prefs WHERE user_id = ? AND pref_key = 'mood_snooze'")->execute([$uid]);
+    $db->prepare("INSERT INTO g7_user_prefs (user_id, pref_key, pref_value) VALUES (?, 'mood_snooze', ?)")->execute([$uid, json_encode($day)]);
+}
+/**
+ * Tarjeta del día en las páginas (assets/g7-mood-nudge.js): null si no corresponde mostrarla (ya respondió en las
+ * últimas 24 h o dijo "Ahora no" hoy); si corresponde, lo que necesita para dibujarse.
+ */
+function mood_nudge_state(PDO $db, int $uid, ?int $now = null): ?array {
+    mood_install($db);
+    $now = $now ?? time();
+    $last = mood_last_at($db, $uid);
+    if ($last !== null && $now - $last < MOOD_EVERY) return null;
+    $q = $db->prepare("SELECT pref_value FROM g7_user_prefs WHERE user_id = ? AND pref_key = 'mood_snooze'"); $q->execute([$uid]);
+    if (json_decode((string)$q->fetchColumn(), true) === date('Y-m-d', $now)) return null;
+    return ['streak' => mood_streak($db, $uid, $now), 'today_n' => mood_today_count($db, $now), 'levels' => MOOD_LEVELS, 'reasons' => MOOD_REASONS];
 }
 
 /** Lo mío: la respuesta vigente (de las últimas 24 h), si ya puedo responder, cuántas horas faltan y los últimos $days días. */
@@ -96,7 +187,8 @@ function mood_mine(PDO $db, int $uid, int $days = 7, ?int $now = null): array {
     $wait = $last !== null ? max(0, MOOD_EVERY - ($now - $last)) : 0;
     $cur = null;
     if ($wait > 0) foreach ($by as $r) if ($r['at'] === $last) $cur = ['mood' => $r['mood'], 'reasons' => $r['reasons']];
-    return ['current' => $cur, 'can' => $wait === 0, 'wait_h' => (int)ceil($wait / 3600), 'week' => $week];
+    return ['current' => $cur, 'can' => $wait === 0, 'wait_h' => (int)ceil($wait / 3600), 'week' => $week,
+        'streak' => mood_streak($db, $uid, $now), 'today_n' => mood_today_count($db, $now)];
 }
 
 /**

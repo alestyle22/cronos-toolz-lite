@@ -1,0 +1,48 @@
+/* assets/g7-mood-nudge.css — tarjeta "¿Cómo estás hoy?" en las páginas (g7-mood-nudge.js). Doc: toolz/ANIMO.md */
+#g7-mood-nudge{position:fixed;left:18px;bottom:18px;z-index:900;width:328px;max-width:calc(100vw - 36px);padding:14px 14px 10px;border-radius:16px;
+  background:var(--g7-bg-2,#141417);color:var(--g7-text,#f4f4f5);border:1px solid var(--g7-border-2,rgba(255,255,255,.1));
+  box-shadow:0 18px 40px -14px rgba(0,0,0,.55),0 0 0 1px rgba(244,114,182,.08);font:13px/1.4 var(--g7-font,inherit)}
+#g7-mood-nudge[hidden]{display:none}
+#g7-mood-nudge.in{animation:mnIn .45s cubic-bezier(.34,1.56,.64,1)}
+#g7-mood-nudge.out{animation:mnOut .26s ease-in forwards}
+@keyframes mnIn{from{opacity:0;transform:translateY(18px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes mnOut{to{opacity:0;transform:translateY(14px) scale(.97)}}
+#g7-mood-nudge .mn-h{display:flex;align-items:center;gap:8px}
+#g7-mood-nudge .mn-h b{flex:1;font-size:14.5px;font-weight:700}
+#g7-mood-nudge .mn-x{width:28px;height:28px;border-radius:8px;border:0;background:none;color:var(--g7-text-3,#a1a1aa);cursor:pointer}
+#g7-mood-nudge .mn-x:hover{background:var(--g7-bg-4,#27272a);color:var(--g7-text,#fff)}
+#g7-mood-nudge .mn-sub{margin:2px 0 10px;color:var(--g7-text-3,#a1a1aa);font-size:12px}
+#g7-mood-nudge .mn-streak{color:#fb923c;font-weight:600}
+#g7-mood-nudge .mn-faces{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+#g7-mood-nudge .mn-f{--m:#22c55e;display:flex;flex-direction:column;align-items:center;gap:4px;padding:9px 2px 7px;border-radius:12px;cursor:pointer;
+  border:1px solid var(--g7-border-2,rgba(255,255,255,.1));background:var(--g7-bg-3,#1c1c20);color:var(--g7-text-3,#a1a1aa);transition:transform .15s,border-color .15s,background .15s}
+#g7-mood-nudge .mn-f i{font-size:22px;color:var(--m);transition:transform .2s}
+#g7-mood-nudge .mn-f span{font-size:10px;font-weight:600;white-space:nowrap}
+#g7-mood-nudge .mn-f:hover,#g7-mood-nudge .mn-f:focus-visible{border-color:var(--m);background:color-mix(in srgb,var(--m) 12%,transparent);color:var(--g7-text,#fff);transform:translateY(-2px)}
+#g7-mood-nudge .mn-f:hover i{transform:scale(1.15)}
+#g7-mood-nudge .mn-f.on{border-color:var(--m);background:color-mix(in srgb,var(--m) 20%,transparent)}
+#g7-mood-nudge .mn-f.dim{opacity:.35}
+#g7-mood-nudge .mn-team{margin-top:9px;font-size:11.5px;color:var(--g7-text-3,#a1a1aa)}
+#g7-mood-nudge .mn-team i{margin-right:4px}
+#g7-mood-nudge .mn-later{display:block;margin:6px auto 0;border:0;background:none;color:var(--g7-text-4,#71717a);font-size:11.5px;cursor:pointer;padding:4px 8px}
+#g7-mood-nudge .mn-later:hover{color:var(--g7-text-2,#d4d4d8);text-decoration:underline}
+#g7-mood-nudge .mn-done{--m:#22c55e;display:flex;gap:12px;align-items:center;margin:8px 0 4px}
+#g7-mood-nudge .mn-done>i{font-size:34px;color:var(--m)}
+#g7-mood-nudge .mn-done>i.pop{animation:mnPop .5s cubic-bezier(.34,1.56,.64,1)}
+@keyframes mnPop{0%{transform:scale(.4)}100%{transform:none}}
+#g7-mood-nudge .mn-done>div{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--g7-text-2,#d4d4d8)}
+#g7-mood-nudge .mn-xp{font-weight:800;color:#f5c542}
+#g7-mood-nudge .mn-bonus{font-weight:700;color:#fb923c}
+#g7-mood-nudge .mn-ach{color:var(--g7-text-3,#a1a1aa)}
+#g7-mood-nudge .mn-ach i{color:#d08a4d;margin-right:3px}
+#g7-mood-nudge .mn-rs{margin-top:8px;border-top:1px solid var(--g7-border-2,rgba(255,255,255,.08));padding-top:8px}
+#g7-mood-nudge .mn-rs small{display:block;color:var(--g7-text-3,#a1a1aa);margin-bottom:6px}
+#g7-mood-nudge .mn-rs>div{display:flex;flex-wrap:wrap;gap:5px}
+#g7-mood-nudge .mn-r{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border-radius:99px;border:1px solid var(--g7-border-2,rgba(255,255,255,.1));
+  background:none;color:var(--g7-text-3,#a1a1aa);font-size:11px;font-weight:600;cursor:pointer}
+#g7-mood-nudge .mn-r.on{border-color:var(--g7-accent,#ff6a00);color:var(--g7-text,#fff);background:color-mix(in srgb,var(--g7-accent,#ff6a00) 15%,transparent)}
+#g7-mood-nudge .mn-go{display:block;margin:8px 0 2px auto;height:30px;padding:0 14px;border-radius:9px;border:0;background:var(--g7-accent,#ff6a00);color:#000;font-weight:700;cursor:pointer}
+#g7-mood-nudge .mn-go[hidden]{display:none}
+#g7-mood-nudge .mn-err{margin-top:8px;font-size:11.5px;color:#f87171}
+@media (max-width:520px){#g7-mood-nudge{left:10px;right:10px;bottom:10px;width:auto}}
+@media (prefers-reduced-motion:reduce){#g7-mood-nudge.in,#g7-mood-nudge.out,#g7-mood-nudge .mn-done>i.pop{animation:none}}

@@ -53,6 +53,7 @@ $v = fn($f) => @filemtime(__DIR__ . '/' . $f);
     <?php if ($ctx['can']['analytics']): ?><a href="#analytics" data-sect="analytics"><i class="fa-solid fa-chart-line"></i> Analytics</a><?php endif; ?>
     <?php if ($ctx['can']['reports']): ?><a href="#informes" data-sect="informes"><i class="fa-solid fa-file-lines"></i> Informes</a><?php endif; ?>
     <?php if (ss_plan_allows('social_profiles')): ?><a href="perfiles/" data-sect="perfiles"><i class="fa-solid fa-circle-user"></i> Perfiles</a><a href="perfiles/simulador.php" data-sect="simulador"><i class="fa-solid fa-mobile-screen-button"></i> Vista en redes</a><?php endif; ?>
+    <?php if ($ctx['can']['accounts'] || $ctx['can']['reports']): ?><a href="anuncios.php" data-sect="anuncios"><i class="fa-solid fa-bullhorn"></i> Anuncios</a><?php endif; ?>
     <a href="#cuentas" data-sect="cuentas"><i class="fa-solid fa-plug"></i> Cuentas</a>
   </nav>
 

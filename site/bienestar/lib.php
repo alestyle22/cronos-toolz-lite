@@ -356,13 +356,7 @@ function bn_mood_mine(PDO $db, int $uid, int $days = 30, ?int $now = null): arra
     $q = $db->prepare('SELECT AVG(mood) FROM g7_mood WHERE user_id = ? AND day BETWEEN ? AND ?');
     $q->execute([$uid, date('Y-m-d', strtotime('-59 days', $now)), date('Y-m-d', strtotime('-30 days', $now))]);
     $prev = $q->fetchColumn();
-    $streak = 0;
-    $all = $base['week'];
-    for ($i = count($all) - 1; $i >= 0; $i--) {
-        if ($all[$i]['mood'] !== null) $streak++;
-        elseif ($i === count($all) - 1) continue;   // hoy todavía sin responder no corta la racha
-        else break;
-    }
+    $streak = mood_streak($db, $uid, $now);   // la misma racha que el Inicio: hoy sin responder y los fines de semana no la cortan
     if ($streak >= 7) bn_badge($db, $uid, 'mood_week', 0, $now);
     return ['current' => $base['current'], 'can' => $base['can'], 'wait_h' => $base['wait_h'], 'series' => $series,
         'avg7' => $avg($v7), 'avg30' => $avg($v30), 'prev30' => $prev !== null && $prev !== false ? round((float)$prev, 1) : null,

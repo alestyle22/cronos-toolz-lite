@@ -53,6 +53,17 @@ function g7_mail_catalog(): array {
     $c += [
         'social.report' => ['Social Studio', 'Informe de redes para el cliente', 'El cliente o quien lo reciba', ['cliente', 'sitio', 'periodo', 'informe'],
             '{informe} · {periodo}', 'Informe de redes de {cliente}', 'Hola, te compartimos el informe de {periodo}. Lo podés ver en línea con el botón o en el PDF adjunto.', 'Ver el informe'],
+        // Propuestas (propuestas/lib.php, PROPUESTAS.md)
+        'proposal.send' => ['Propuestas', 'Propuesta para el cliente', 'El cliente', ['cliente', 'sitio', 'propuesta', 'total', 'vence'],
+            'Propuesta: {propuesta}', 'Te preparamos una propuesta', "Hola {cliente}, te compartimos la propuesta «{propuesta}» por {total}.\nLa podés ver, aceptar o pedirnos cambios desde el botón. Es válida hasta el {vence}.", 'Ver la propuesta'],
+        'proposal.answer' => ['Propuestas', 'El cliente respondió una propuesta', 'Quien hizo o lleva la propuesta', ['nombre', 'cliente', 'propuesta', 'respuesta', 'sitio'],
+            '{cliente} {respuesta}', '{cliente} {respuesta}', 'Hola {nombre}, {cliente} {respuesta} «{propuesta}».', 'Abrir la propuesta'],
+        // Aprobaciones (aprobaciones/lib.php, APROBACIONES.md)
+        'review.request' => ['Aprobaciones', 'Pieza para aprobar', 'El cliente', ['cliente', 'sitio', 'pieza', 'version'],
+            'Para revisar: {pieza}', 'Tenés una pieza para revisar', "Hola {cliente}, te compartimos «{pieza}» ({version}) para que la revises.
+Marcá sobre la pieza lo que quieras cambiar, o aprobala desde el botón.", 'Revisar y aprobar'],
+        'review.answer' => ['Aprobaciones', 'El cliente respondió una revisión', 'Quien subió la pieza', ['nombre', 'aviso', 'pieza', 'sitio'],
+            '{aviso}', 'Novedad en «{pieza}»', 'Hola {nombre}, {aviso}', 'Abrir la revisión'],
     ];
     // Tareas, tickets y Portal de Solicitudes: los mismos eventos que tk_notify (tareas_lib.php)
     $tk = [

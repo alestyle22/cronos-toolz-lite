@@ -11,11 +11,12 @@
  * Permission: reports. Isolation by brand. Doc: toolz/SOCIAL_STUDIO.md (Stage 5)
  */
 require_once __DIR__ . '/analytics_lib.php';
+if (is_file(__DIR__ . '/ads_lib.php')) require_once __DIR__ . '/ads_lib.php';   // Publicidad (Meta Ads y Google Ads) para la sección 'ads'
 
 const SS_REP_SECTIONS = ['cover' => 'Portada', 'summary' => 'Resumen', 'kpis' => 'Métricas principales', 'chart' => 'Evolución por día', 'networks' => 'Comparación entre redes',
-    'accounts' => 'Por cuenta', 'top' => 'Publicaciones destacadas', 'goals' => 'Objetivos del mes', 'conclusions' => 'Conclusiones', 'recommendations' => 'Recomendaciones'];
+    'accounts' => 'Por cuenta', 'top' => 'Publicaciones destacadas', 'ads' => 'Publicidad (Meta Ads y Google Ads)', 'goals' => 'Objetivos del mes', 'conclusions' => 'Conclusiones', 'recommendations' => 'Recomendaciones'];
 const SS_REP_DEFAULT_TPL = [
-    ['Informe mensual completo', ['cover', 'summary', 'kpis', 'chart', 'networks', 'accounts', 'top', 'goals', 'conclusions', 'recommendations'], 'interactions'],
+    ['Informe mensual completo', ['cover', 'summary', 'kpis', 'chart', 'networks', 'accounts', 'top', 'ads', 'goals', 'conclusions', 'recommendations'], 'interactions'],
     ['Resumen ejecutivo', ['cover', 'summary', 'kpis', 'top', 'conclusions'], 'reach'],
 ];
 
@@ -69,12 +70,28 @@ function ss_rep_build(PDO $db, array $ctx, array $r): array {
     if ($r['scope_id']) $f[$r['scope']] = (int)$r['scope_id'];
     $c2 = $ctx; $c2['can']['analytics'] = true;   // whoever builds reports reads the metrics of the brands they see (the scope does not change)
     $an = ss_an_report($db, $c2, $f);
-    $snap = ['an' => $an, 'party' => ss_rep_party($db, $r['scope'], (int)$r['scope_id']), 'agency' => ss_rep_agency(), 'built_at' => ss_now(), 'auto_summary' => ss_rep_auto_summary($an)];
+    $ads = ss_rep_ads($db, $r);
+    $snap = ['an' => $an, 'party' => ss_rep_party($db, $r['scope'], (int)$r['scope_id']), 'agency' => ss_rep_agency(), 'built_at' => ss_now(),
+             'auto_summary' => array_merge(ss_rep_auto_summary($an, $ads !== null), $ads ? ads_summary_lines($ads) : [])];
+    if ($ads) $snap['ads'] = $ads;
     $db->prepare('UPDATE g7_ss_reports SET snapshot = ?, built_at = ?, updated_at = ? WHERE id = ?')->execute([json_encode($snap, JSON_UNESCAPED_UNICODE), ss_now(), ss_now(), (int)$r['id']]);
     return $snap;
 }
+/** Publicidad (ads_lib.php) del alcance y período del informe; null si no hay cuentas de anuncios activas para ese alcance. */
+function ss_rep_ads(PDO $db, array $r): ?array {
+    if (!is_file(__DIR__ . '/ads_lib.php')) return null;
+    require_once __DIR__ . '/ads_lib.php';
+    try {
+        ads_install($db);
+        if (!ads_scope_accounts($db, (string)$r['scope'], (int)$r['scope_id'])) return null;
+        if ((string)$r['date_to'] >= date('Y-m-d', strtotime('-' . ADS_BACKFILL_DAYS . ' days'))) ads_refresh_scope($db, (string)$r['scope'], (int)$r['scope_id']);   // período reciente: datos del día
+        $a = ads_report($db, (string)$r['scope'], (int)$r['scope_id'], (string)$r['date_from'], (string)$r['date_to'], (string)$r['compare']);
+        $any = array_filter($a['currencies'], fn($t) => $t['spend'] > 0 || $t['impressions'] > 0);
+        return $a['accounts'] && $any ? $a : null;   // sin gasto en el período: el informe no muestra la sección
+    } catch (Throwable $e) { error_log('[ads] ' . $e->getMessage()); return null; }
+}
 /** Summary in words, only with what the data says (without AI): main changes, top post, goals. */
-function ss_rep_auto_summary(array $an): array {
+function ss_rep_auto_summary(array $an, bool $hasAds = false): array {
     $L = []; $n = fn($v) => number_format((float)$v, 0, ',', '.');
     $K = array_column($an['kpis'], null, 'key');
     foreach (['reach', 'views', 'interactions', 'followers', 'new_followers'] as $k) {
@@ -86,7 +103,7 @@ function ss_rep_auto_summary(array $an): array {
     if ($an['engagement']['value'] !== null) $L[] = 'Engagement: ' . str_replace('.', ',', (string)$an['engagement']['value']) . '% de interacciones sobre ' . $an['engagement']['base'] . '.';
     if ($an['top']) { $t = $an['top'][0]; $L[] = 'La publicación con más interacciones fue de ' . $t['account'] . ' (' . $n($t['interactions']) . ' interacciones' . ($t['engagement'] !== null ? ', ' . str_replace('.', ',', (string)$t['engagement']) . '% de engagement' : '') . ').'; }
     foreach ($an['goals'] as $g) if ($g['pct'] !== null) $L[] = 'Objetivo de ' . mb_strtolower($g['label']) . ': ' . $g['pct'] . '% del mes' . ($g['on_track'] === false ? ' (viene atrasado)' : '') . '.';
-    if (!$L) $L[] = 'Todavía no hay métricas sincronizadas para este período.';
+    if (!$L && !$hasAds) $L[] = 'Todavía no hay métricas sincronizadas para este período.';
     return $L;
 }
 function ss_rep_tpl(PDO $db, ?int $id): array {
@@ -263,17 +280,54 @@ function ss_rep_html(array $r, bool $public = false): string {
                 . '<div><small>' . $h($p['account']) . ' · ' . $h(date('d/m/Y', strtotime((string)$p['published_at']))) . '</small><p>' . $h(mb_substr((string)$p['caption'], 0, 140)) . '</p><p class="ms">'
                 . implode(' · ', array_map(fn($k, $v) => $h(SS_AN_POST_METRICS[$k] ?? $k) . ': ' . ss_rep_nf($v), array_keys($p['metrics']), $p['metrics'])) . ($p['engagement'] !== null ? ' · Engagement: ' . str_replace('.', ',', (string)$p['engagement']) . '%' : '')
                 . '</p>' . ($p['permalink'] ? '<a href="' . $h($p['permalink']) . '">Ver la publicación</a>' : '') . '</div></div>', array_slice($an['top'], 0, 6))) . '</div></section>'; break;
+        case 'ads':
+            if (!empty($snap['ads']['accounts'])) $out[] = ss_rep_ads_html($snap['ads'], $h, $delta);
+            break;
         case 'goals':
             if (empty($an['goals'])) break;
             $out[] = '<section><h2>Objetivos del mes</h2>' . implode('', array_map(fn($g) => '<div class="goal"><div><b>' . $h($g['name']) . '</b> · ' . $h($g['label']) . ': ' . ss_rep_nf($g['value']) . ' de ' . ss_rep_nf($g['target']) . ($g['pct'] !== null ? ' (' . $g['pct'] . '%)' : '') . '</div><div class="bar"><i style="width:' . min(100, (int)$g['pct']) . '%;background:' . $h($col) . '"></i></div></div>', $an['goals'])) . '</section>'; break;
         case 'conclusions': if (trim((string)($tx['conclusions'] ?? '')) !== '') $out[] = '<section><h2>Conclusiones</h2>' . $para($tx['conclusions']) . '</section>'; break;
         case 'recommendations': if (trim((string)($tx['recommendations'] ?? '')) !== '') $out[] = '<section><h2>Recomendaciones</h2>' . $para($tx['recommendations']) . '</section>'; break;
     }
-    $foot = 'Datos de Meta (API oficial)' . (!empty($an['last_sync']) ? ' actualizados el ' . date('d/m/Y H:i', strtotime($an['last_sync'])) : '') . ' · informe armado el ' . date('d/m/Y H:i', strtotime((string)($snap['built_at'] ?? $r['built_at']))) . '. Meta puede demorar las métricas hasta 48 h.';
+    $foot = 'Datos de ' . ss_rep_sources($snap) . (!empty($an['last_sync']) ? ' actualizados el ' . date('d/m/Y H:i', strtotime($an['last_sync'])) : '') . ' · informe armado el ' . date('d/m/Y H:i', strtotime((string)($snap['built_at'] ?? $r['built_at']))) . '. Meta puede demorar las métricas hasta 48 h.';
     return '<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>' . $h($r['title']) . '</title>'
         . '<link rel="stylesheet" href="/toolz/social/report.css?v=' . (int)@filemtime(__DIR__ . '/report.css') . '"></head><body style="--c:' . $h($col) . '">'
         . '<div class="tools"><button type="button" id="rp-print">Imprimir o guardar como PDF</button>' . ($public ? '' : '<a href="/toolz/social/report.php?id=' . (int)$r['id'] . '&amp;pdf=1">PDF del servidor</a><a href="/toolz/social/#informes/' . (int)$r['id'] . '">Volver a editar</a>') . '</div>'
         . '<main class="rep">' . implode('', $out) . '<footer>' . $h($foot) . '</footer></main><script src="/toolz/social/report-print.js?v=' . (int)@filemtime(__DIR__ . '/report-print.js') . '"></script></body></html>';
+}
+
+/** De dónde salen los datos (pie del informe). */
+function ss_rep_sources(array $snap): string {
+    $s = ['Meta (API oficial)'];
+    foreach ((array)($snap['ads']['networks'] ?? []) as $n) $s[] = $n === 'google' ? 'Google Ads' : 'Meta Ads';
+    $s = array_values(array_unique($s));
+    return count($s) > 1 ? implode(', ', array_slice($s, 0, -1)) . ' y ' . end($s) : $s[0];
+}
+function ss_rep_money(string $cur, $v): string { return $v === null ? '—' : $cur . ' ' . number_format((float)$v, 2, ',', '.'); }
+function ss_rep_pct($v): string { return $v === null ? '—' : str_replace('.', ',', (string)$v) . '%'; }
+/** Sección "Publicidad" en HTML: tarjetas por moneda y la tabla por cuenta. */
+function ss_rep_ads_html(array $ads, callable $h, callable $delta): string {
+    $nf = fn($v) => ss_rep_nf($v);
+    // En los costos, subir es malo: mismo número y flecha, color invertido
+    $dc = fn($d) => strtr($delta($d), ['class="d up"' => 'class="d down"', 'class="d down"' => 'class="d up"']);
+    $o = '<section><h2>Publicidad</h2>';
+    foreach ($ads['currencies'] as $cur => $t) {
+        $k = [['Inversión', ss_rep_money($cur, $t['spend']), $t['delta']['spend']], ['Impresiones', $nf($t['impressions']), $t['delta']['impressions']],
+              ['Clics', $nf($t['clicks']), $t['delta']['clicks']], ['CTR', ss_rep_pct($t['ctr']), $t['delta']['ctr']], ['Costo por clic', ss_rep_money($cur, $t['cpc']), $t['delta']['cpc'], true]];
+        if ($t['reach'] !== null) array_splice($k, 1, 0, [['Alcance', $nf($t['reach']), null]]);
+        if ($t['results'] > 0) { $k[] = ['Resultados', number_format((float)$t['results'], $t['results'] == floor($t['results']) ? 0 : 1, ',', '.'), $t['delta']['results']]; $k[] = ['Costo por resultado', ss_rep_money($cur, $t['cpr']), $t['delta']['cpr'], true]; }
+        $o .= (count($ads['currencies']) > 1 ? '<p class="k">En ' . $h($cur) . '</p>' : '') . '<div class="kpis">'
+            . implode('', array_map(fn($x) => '<div class="kpi"><small>' . $h($x[0]) . '</small><b>' . $h($x[1]) . '</b>' . (!empty($x[3]) ? $dc($x[2]) : $delta($x[2])) . '</div>', $k)) . '</div>';
+    }
+    if (count($ads['accounts']) > 1 || count($ads['networks']) > 1) {
+        $o .= '<table><tr><th>Cuenta</th><th class="r">Inversión</th><th class="r">Impresiones</th><th class="r">Clics</th><th class="r">CTR</th><th class="r">Resultados</th></tr>'
+            . implode('', array_map(fn($a) => '<tr><td>' . $h((ADS_NETWORKS[$a['network']][0] ?? $a['network']) . ' · ' . $a['name']) . '</td><td class="r">' . $h(ss_rep_money($a['currency'], $a['spend'])) . '</td><td class="r">' . $nf($a['impressions'])
+                . '</td><td class="r">' . $nf($a['clicks']) . '</td><td class="r">' . ss_rep_pct($a['ctr']) . '</td><td class="r">' . ($a['results'] > 0 ? $nf($a['results']) : '—') . '</td></tr>', $ads['accounts'])) . '</table>';
+    }
+    $note = [];
+    if (count(array_filter($ads['accounts'], fn($a) => $a['reach'] !== null)) > 1) $note[] = 'El alcance sumado entre cuentas es aproximado: la misma persona puede ver anuncios de más de una.';
+    if (array_filter($ads['currencies'], fn($t) => $t['results'] > 0)) $note[] = 'Resultados: mensajes, contactos (leads), registros y compras que informan Meta y las conversiones de Google Ads.';
+    return $o . ($note ? '<p class="legend">' . $h(implode(' ', $note)) . '</p>' : '') . '</section>';
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -348,6 +402,34 @@ function ss_rep_pdf(array $r): string {
                 $y += 52;
             }
             break;
+        case 'ads':
+            if (empty($snap['ads']['accounts'])) break;
+            if ($y === 0 || $y > 800) $newPage();
+            $h2('Publicidad'); $cw = ($W - 2 * $M - 20) / 3;
+            foreach ($snap['ads']['currencies'] as $cur => $t) {
+                $k = [['Inversión', ss_rep_money($cur, $t['spend']), $t['delta']['spend']], ['Impresiones', ss_rep_nf($t['impressions']), $t['delta']['impressions']], ['Clics', ss_rep_nf($t['clicks']), $t['delta']['clicks']],
+                      ['CTR', ss_rep_pct($t['ctr']), $t['delta']['ctr']], ['Costo por clic', ss_rep_money($cur, $t['cpc']), $t['delta']['cpc']]];
+                if ($t['reach'] !== null) array_splice($k, 1, 0, [['Alcance', ss_rep_nf($t['reach']), null]]);
+                if ($t['results'] > 0) { $k[] = ['Resultados', ss_rep_nf($t['results']), $t['delta']['results']]; $k[] = ['Costo por resultado', ss_rep_money($cur, $t['cpr']), $t['delta']['cpr']]; }
+                if (count($snap['ads']['currencies']) > 1) { $need(20); $pdf->text($M, $y + 10, 'En ' . $cur, 9, $col, true); $y += 16; }
+                $i = 0;
+                foreach ($k as [$lbl, $val, $d]) {
+                    if ($i % 3 === 0) $need(70);
+                    $x = $M + ($i % 3) * ($cw + 10); $pdf->rect($x, $y, $cw, 60, '#f3f4f6', 6);
+                    $pdf->text($x + 10, $y + 16, $lbl, 8.5, '#6b7280', true); $pdf->text($x + 10, $y + 38, $val, 15, '#111111', true);
+                    if ($d !== null) $pdf->text($x + 10, $y + 52, ($d >= 0 ? '+' : '') . str_replace('.', ',', (string)$d) . '% vs. antes', 8.5, '#6b7280', true);
+                    if (++$i % 3 === 0) $y += 70;
+                }
+                if ($i % 3) $y += 70;
+            }
+            if (count($snap['ads']['accounts']) > 1 || count($snap['ads']['networks']) > 1) {
+                $cols = [['Inversión', fn($a) => ss_rep_money($a['currency'], $a['spend'])], ['Impresiones', fn($a) => ss_rep_nf($a['impressions'])], ['Clics', fn($a) => ss_rep_nf($a['clicks'])], ['Resultados', fn($a) => $a['results'] > 0 ? ss_rep_nf($a['results']) : '—']];
+                $cw2 = ($W - 2 * $M - 190) / 4; $need(40);
+                $pdf->text($M, $y + 10, 'Cuenta', 8.5, '#6b7280', true); foreach ($cols as $j => $c) $pdf->text($M + 190 + ($j + 1) * $cw2, $y + 10, $c[0], 8.5, '#6b7280', true, 'R'); $y += 18;
+                foreach ($snap['ads']['accounts'] as $a) { $need(20); $pdf->text($M, $y + 10, mb_substr((ADS_NETWORKS[$a['network']][0] ?? $a['network']) . ' · ' . $a['name'], 0, 36), 9.5, '#111111');
+                    foreach ($cols as $j => $c) $pdf->text($M + 190 + ($j + 1) * $cw2, $y + 10, $c[1]($a), 9.5, '#111111', false, 'R'); $pdf->line($M, $y + 16, $W - $M, $y + 16, '#e5e7eb'); $y += 20; }
+            }
+            break;
         case 'goals':
             if (empty($an['goals'])) break;
             if ($y === 0 || $y > 800) $newPage();
@@ -362,7 +444,7 @@ function ss_rep_pdf(array $r): string {
     }
     if ($y === 0) $newPage();
     $need(30);
-    $pdf->para($M, max($y + 12, 790), $W - 2 * $M, 'Datos de Meta (API oficial)' . (!empty($an['last_sync']) ? ' actualizados el ' . date('d/m/Y H:i', strtotime($an['last_sync'])) : '') . '. Informe armado el ' . date('d/m/Y H:i', strtotime((string)($snap['built_at'] ?? 'now'))) . '.', 7.5, '#9ca3af');
+    $pdf->para($M, max($y + 12, 790), $W - 2 * $M, 'Datos de ' . ss_rep_sources($snap) . (!empty($an['last_sync']) ? ' actualizados el ' . date('d/m/Y H:i', strtotime($an['last_sync'])) : '') . '. Informe armado el ' . date('d/m/Y H:i', strtotime((string)($snap['built_at'] ?? 'now'))) . '.', 7.5, '#9ca3af');
     return $pdf->output($r['title']);
 }
 

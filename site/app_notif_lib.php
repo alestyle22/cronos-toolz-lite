@@ -5,7 +5,7 @@ function g7_app_title(array $n): string {
     $t = (string)$n['type']; $from = trim((string)($n['display_name'] ?: $n['username'] ?: '')) ?: 'Alguien'; $hasFrom = !empty($n['from_id']);
     $fixed = ['login_new' => 'Nuevo ingreso a tu cuenta', 'login_fail' => 'Intentos de entrar a tu cuenta', 'task_auto' => 'Automatización de una tarea',
         'cal_remind' => 'Recordatorio de tu calendario', 'pay' => 'Finanzas y pagos', 'aff' => 'Afiliados', 'aff_apply' => 'Afiliados', 'resto' => 'Restaurant',
-        'pass' => 'Seguridad de tu cuenta', 'onboarding' => 'Configuración de tu cuenta'];
+        'pass' => 'Seguridad de tu cuenta', 'onboarding' => 'Configuración de tu cuenta', 'propuesta' => 'Propuestas', 'ventas' => 'Ventas', 'aprobacion' => 'Aprobaciones'];
     if (isset($fixed[$t])) return $fixed[$t];
     $withFrom = ['wk_req' => ['solicitud', 'Novedad en una solicitud'], 'wk_tk' => ['ticket', 'Aviso de un ticket'], 'pt_tk' => ['solicitud', 'Aviso de una solicitud'],
         'wk_run' => ['proceso', 'Novedad en un proceso'], 'social' => ['Social Studio', 'Social Studio'],'bn_kudos' => ['Bienestar', 'Bienestar'], 'bn_leave' => ['vacaciones y licencias', 'Vacaciones y licencias']];
@@ -32,6 +32,9 @@ function g7_app_target(array $n): string {
     if ($t === 'resto') return '/toolz/resto/admin/' . ($id ? '#sucursal/' . $id : '');
     if (str_starts_with($t, 'bn_')) return '/toolz/bienestar/#' . (['bn_challenge' => 'retos', 'bn_survey' => 'encuestas', 'bn_kudos' => 'reconocimientos', 'bn_habit' => 'habitos', 'bn_leave' => 'ausencias'][$t] ?? 'inicio') . ($id && $t !== 'bn_kudos' ? '/' . $id : '');
     if ($t === 'cal_remind' && $id) return '/toolz/calendario/#e/' . $id;
+    if ($t === 'propuesta') return '/toolz/propuestas/' . ($id ? '#p/' . $id : '');   // PROPUESTAS.md
+    if ($t === 'aprobacion') return '/toolz/aprobaciones/' . ($id ? '#r/' . $id : '');   // APROBACIONES.md
+    if ($t === 'ventas') return '/toolz/ventas/' . ($id ? '#d/' . $id : '#hoy');   // VENTAS.md
     if ($t === 'social_report' && $id) return '/toolz/social/#informes/' . $id;
     if ($t === 'social_inbox' && $id) return '/toolz/social/#inbox/c/' . $id;
     if ($t === 'social') return '/toolz/social/#' . ($id ? 'p/' . $id : 'cuentas');

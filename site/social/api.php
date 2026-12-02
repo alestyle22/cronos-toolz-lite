@@ -27,7 +27,7 @@ $id = (int)($in['id'] ?? 0);
 $writes = ['post_save', 'post_status', 'post_move', 'post_delete', 'post_duplicate', 'file_upload', 'file_delete', 'tickets_create', 'ticket_link', 'ticket_unlink', 'config_save', 'planify_import',
            'meta_cfg_save', 'meta_save', 'net_cfg_save', 'hub_role', 'hub_site_add', 'hub_site_set', 'hub_join', 'hub_leave', 'pf_upload', 'pf_save', 'pf_set', 'pf_duplicate', 'pf_delete', 'pf_restore', 'pf_ai_start', 'pf_ai_status', 'pf_ai_thumbs', 'pf_ai_thumbs_poll', 'pf_gallery_set', 'account_update', 'account_disconnect', 'account_check', 'publish', 'publish_cancel',
            'inbox_update', 'inbox_note', 'inbox_reply', 'inbox_upload', 'inbox_sync', 'reply_save', 'reply_delete', 'inbox_ticket', 'inbox_statuses_save', 'an_sync', 'goal_save', 'goal_delete',
-           'rep_create', 'rep_update', 'rep_refresh', 'rep_duplicate', 'rep_delete', 'rep_link', 'rep_send', 'rep_tpl_save', 'rep_tpl_delete', 'rep_sched_save', 'rep_sched_delete'];
+           'rep_create', 'rep_update', 'rep_refresh', 'rep_duplicate', 'rep_delete', 'rep_link', 'rep_send', 'rep_tpl_save', 'rep_tpl_delete', 'rep_sched_save', 'rep_sched_delete', 'ads_discover', 'ads_update', 'ads_sync'];
 if (in_array($act, $writes, true) && function_exists('lic_readonly') && lic_readonly()) ss_out(['error' => 'El sitio está en modo solo lectura: revisa la licencia.'], 403);
 
 try {
@@ -118,6 +118,33 @@ try {
         case 'rep_tpl_delete': ss_rep_tpl_delete($db, $ctx, $id); ss_out(['ok' => true, 'templates' => ss_rep_templates($db, $ctx)]);
         case 'rep_sched_save': ss_rep_sched_save($db, $ctx, (array)($in['sched'] ?? [])); ss_out(['ok' => true, 'scheds' => ss_rep_scheds($db, $ctx)]);
         case 'rep_sched_delete': ss_rep_sched_delete($db, $ctx, $id); ss_out(['ok' => true, 'scheds' => ss_rep_scheds($db, $ctx)]);
+        // ── Anuncios: Meta Ads y Google Ads para los informes (ads_lib.php, INFORMES.md) ──
+        case 'ads_list':
+            if (!$ctx['can']['accounts'] && !$ctx['can']['reports']) ss_need($ctx, 'reports');
+            require_once __DIR__ . '/ads_lib.php';
+            ss_out(['items' => ads_accounts($db, $ctx['brands']), 'ready' => ['meta' => ads_ready('meta'), 'google' => ads_ready('google')], 'can_edit' => $ctx['can']['accounts'], 'admin' => $ctx['admin'],
+                    'brands' => array_values(array_map(fn($b) => ['id' => (int)$b['id'], 'name' => $b['name']], array_filter(g7_brands(true), fn($b) => $ctx['brands'] === null || in_array((int)$b['id'], $ctx['brands'], true)))),
+                    'clients' => $db->query("SELECT id, name FROM g7_clients WHERE status <> 'terminado' ORDER BY name LIMIT 2000")->fetchAll(PDO::FETCH_ASSOC)]);
+        case 'ads_discover': ss_need($ctx, 'accounts'); require_once __DIR__ . '/ads_lib.php';
+            if (!ss_rate_ok($db, 'adsdisc:' . $uid, 10, 3600)) ss_fail('Ya se buscó varias veces en la última hora: esperá un rato.', 429);
+            ss_out(['ok' => true] + ads_discover($db) + ['items' => ads_accounts($db, $ctx['brands'])]);
+        case 'ads_update': ss_need($ctx, 'accounts'); require_once __DIR__ . '/ads_lib.php';
+            ads_account_update($db, $id, array_intersect_key($in, array_flip(['client_id', 'brand_id', 'active'])), $ctx['brands']);
+            if (!empty($in['active'])) { $a = ads_account($db, $id); if (!$a['last_sync'] && ads_ready($a['network'])) { try { ads_sync_account($db, $a); } catch (RuntimeException $e) {} } }   // la primera vez trae los últimos 90 días
+            ss_out(['ok' => true, 'items' => ads_accounts($db, $ctx['brands'])]);
+        case 'ads_sync': ss_need($ctx, 'accounts'); require_once __DIR__ . '/ads_lib.php';
+            if (!ss_rate_ok($db, 'adssync:' . $uid, 6, 3600)) ss_fail('Ya se actualizó varias veces en la última hora: esperá un rato.', 429);
+            if ($id) { $a = ads_account($db, $id); $n = ads_sync_account($db, $a); ss_out(['ok' => true, 'days' => $n, 'items' => ads_accounts($db, $ctx['brands'])]); }
+            ss_out(['ok' => true] + ads_sync_all($db) + ['items' => ads_accounts($db, $ctx['brands'])]);
+        case 'ads_kpis':
+            if (!$ctx['can']['accounts'] && !$ctx['can']['reports']) ss_need($ctx, 'reports');
+            require_once __DIR__ . '/ads_lib.php';
+            $from = (string)($in['from'] ?? ''); $to = (string)($in['to'] ?? '');
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $from) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) { $to = date('Y-m-d'); $from = date('Y-m-d', strtotime('-29 days')); }
+            $scope = in_array($in['scope'] ?? '', ['client', 'brand'], true) ? $in['scope'] : 'all'; $sid = (int)($in['scope_id'] ?? 0);
+            ss_rep_scope_check($db, $ctx, $scope, $sid);
+            if ($scope === 'all' && $ctx['brands'] !== null) ss_fail('Elegí un cliente o una marca.');
+            ss_out(ads_report($db, $scope, $sid, $from, $to, 'prev'));
         // ── Analytics (Stage 4) ──
         case 'an_report': ss_out(ss_an_report($db, $ctx, (array)($in['filters'] ?? [])));
         case 'an_sync': ss_need($ctx, 'analytics'); if (!ss_rate_ok($db, 'ansync:' . $uid, 3, 3600)) ss_fail('Ya se actualizó varias veces en la última hora: esperá un rato.', 429); ss_out(['ok' => true] + ss_an_sync_all($db, $ctx));

@@ -9,6 +9,7 @@ require_once __DIR__ . '/arca.php';
 require_once __DIR__ . '/portales.php';
 require_once __DIR__ . '/youtube.php';
 require_once __DIR__ . '/opencloud.php';
+if (is_file(dirname(__DIR__) . '/social/ads_lib.php')) require_once dirname(__DIR__) . '/social/ads_lib.php';
 header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store');
 $out = function (array $d, int $code = 200) { http_response_code($code); echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); exit; };
 $me = getCurrentUser();
@@ -29,6 +30,7 @@ $state = function () use ($defs, $uid) {
             'module' => $d['module'] ?? '', 'module_on' => empty($d['module']) || int_module_on($d['module'])] + int_public($k);
         if ($k === 'google_calendar') { $x['extra'] = ['redirect_uri' => gc_redirect_uri(), 'origin' => int_site_url(), 'users' => count(array_filter((array)(int_cfg($k)['users'] ?? []), fn($u) => !empty($u['refresh_token']))), 'me' => gc_user_public($uid)]; }
         if ($k === 'portales' && $x['enabled']) $x['extra'] = ['feed_xml' => pt_feed_url('xml'), 'feed_json' => pt_feed_url('json')];
+        if ($k === 'google_ads' && function_exists('ads_google_conn')) { $gc = ads_google_conn(); $x['extra'] = ['redirect_uri' => ads_google_redirect(), 'origin' => int_site_url(), 'email' => (string)($gc['email'] ?? ''), 'connected' => (bool)$gc]; }
         if ($k === 'arca') $x['extra'] = ['ta' => isset(int_cfg($k)['ta']['expires']) ? int_cfg($k)['ta']['expires'] : '', 'facturacion' => function_exists('g7_site_has') && g7_site_has('clientes')];
         $items[$k] = $x;
     }
@@ -44,6 +46,8 @@ $test = function (string $id) use ($db, $uid): array {
             case 'portales': return pt_test($db);
             case 'youtube': return yt_test();
             case 'opencloud': return oc_test();
+            case 'meta_ads': return ads_meta_test();
+            case 'google_ads': return ads_google_test();
         }
     } catch (RuntimeException $e) { return [false, $e->getMessage()]; }
     return [false, 'Sin prueba para esta integración.'];
@@ -67,6 +71,7 @@ try {
         [$ok, $msg] = wa_send_template($to, 'hello_world', 'en_US');
         $out(['ok' => $ok, 'message' => $ok ? 'Mensaje enviado. Debería llegar en unos segundos.' : 'No se envió: ' . $msg] + $state());
     }
+    if ($act === 'gads_disconnect') { ads_google_conn_set(null); int_log('google_ads', 'connect', true, 'Cuenta de Google desconectada'); g7_audit('integraciones.gads_disconnect', 'google_ads'); $out(['ok' => true] + $state()); }
     if ($act === 'feed_regen') { pt_feed_regen(); g7_audit('integraciones.feed_regen', 'portales'); $out(['ok' => true] + $state()); }
     if ($act === 'yt_refresh') { $r = yt_refresh($db); $out(['ok' => true, 'message' => "Se consultaron {$r['videos']} videos y se actualizaron {$r['updated']} entregables."] + $state()); }
     if ($act === 'arca_reset_ta') { int_store_update(function ($d) { unset($d['arca']['ta']); return $d; }); int_log('arca', 'wsaa', true, 'Se descartó el ticket de acceso guardado'); $out(['ok' => true] + $state()); }

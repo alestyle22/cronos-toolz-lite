@@ -73,6 +73,24 @@ function int_defs(): array {
                 'dav_path' => ['label' => 'Ruta WebDAV', 'type' => 'text', 'default' => '/remote.php/webdav', 'advanced' => true, 'help' => 'La de la carpeta personal de la cuenta. Cambiala solo si tu servidor usa otra.'],
                 'insecure' => ['label' => 'Aceptar un certificado propio (no recomendado)', 'type' => 'bool', 'default' => false, 'advanced' => true, 'help' => 'Solo si tu servidor usa un certificado autofirmado. Lo correcto es un certificado válido (por ejemplo, Let’s Encrypt).'],
             ]],
+        'meta_ads' => ['name' => 'Meta Ads · informes', 'icon' => 'fa-brands fa-meta', 'color' => '#0866ff',
+            'desc' => 'Trae inversión, alcance, clics y resultados de las cuentas publicitarias de Facebook e Instagram para los informes de Social Studio y el portal del cliente.',
+            'module' => 'social',
+            'fields' => [
+                'access_token' => ['label' => 'Token de acceso (usuario del sistema)', 'type' => 'secret', 'required' => true, 'help' => 'En el Business Manager: Configuración › Usuarios del sistema › Generar token, con el permiso ads_read y las cuentas publicitarias asignadas.'],
+                'api_version' => ['label' => 'Versión de la API', 'type' => 'text', 'default' => 'v24.0', 'placeholder' => 'v24.0', 'advanced' => true],
+                'auto' => ['label' => 'Actualizar las métricas solas una vez por día', 'type' => 'bool', 'default' => true],
+            ]],
+        'google_ads' => ['name' => 'Google Ads · informes', 'icon' => 'fa-brands fa-google', 'color' => '#4285f4',
+            'desc' => 'Trae inversión, impresiones, clics y conversiones de las cuentas de Google Ads para los informes de Social Studio y el portal del cliente.',
+            'module' => 'social',
+            'fields' => [
+                'client_id' => ['label' => 'ID de cliente OAuth', 'type' => 'text', 'required' => true, 'placeholder' => '1234-abc.apps.googleusercontent.com'],
+                'client_secret' => ['label' => 'Secreto del cliente', 'type' => 'secret', 'required' => true],
+                'developer_token' => ['label' => 'Developer token de Google Ads', 'type' => 'secret', 'required' => true, 'help' => 'En la cuenta de administrador (MCC): Herramientas › Centro de API. Con acceso "de prueba" solo lee cuentas de prueba.'],
+                'login_customer_id' => ['label' => 'ID de la cuenta de administrador (MCC)', 'type' => 'text', 'placeholder' => '123-456-7890', 'help' => 'Solo si las cuentas se ven a través de un administrador.'],
+                'auto' => ['label' => 'Actualizar las métricas solas una vez por día', 'type' => 'bool', 'default' => true],
+            ]],
     ];
 }
 /** Las que todavía no se pueden conectar (quedan documentadas en INTEGRACIONES.md). */
@@ -86,7 +104,7 @@ const INT_PENDING = [
 /** Categorías del mercado, en orden. */
 const INT_CATS = ['pagos' => ['Pagos', 'fa-solid fa-wallet'], 'productividad' => ['Productividad', 'fa-solid fa-list-check'], 'comunicacion' => ['Comunicación', 'fa-solid fa-comments'],
     'fiscal' => ['Facturación fiscal', 'fa-solid fa-file-shield'], 'ia' => ['IA y contenido', 'fa-solid fa-wand-magic-sparkles'], 'inmobiliaria' => ['Inmobiliarias', 'fa-solid fa-building'],
-    'video' => ['Video', 'fa-brands fa-youtube'], 'pronto' => ['Próximamente', 'fa-solid fa-hourglass-half']];
+    'video' => ['Video', 'fa-brands fa-youtube'], 'marketing' => ['Publicidad', 'fa-solid fa-bullhorn'], 'pronto' => ['Próximamente', 'fa-solid fa-hourglass-half']];
 /**
  * Catálogo con el estado de cada integración: ok (conectada), warn (prendida con datos faltantes o con error), off, soon.
  * go: dónde se configura — card (la tarjeta de abajo), section (otra sección del admin, sin reescribirla) o url.
@@ -128,7 +146,7 @@ function int_market(): array {
     $mon = is_file(dirname(__DIR__) . '/_private/monday.php') ? (string)file_get_contents(dirname(__DIR__) . '/_private/monday.php') : '';
     $add('monday', 'Monday.com', 'productividad', 'fa-solid fa-check-square', '#ff3d57', 'Trae las tareas de un tablero de Monday a Toolz.', preg_match("/define\('MONDAY_TOKEN',\s*'[^']+'\)/", $mon) ? 'ok' : 'off', ['section' => 'monday']);
     // Las de este registro (tarjetas de abajo)
-    $cats = ['google_calendar' => 'productividad', 'whatsapp' => 'comunicacion', 'arca' => 'fiscal', 'portales' => 'inmobiliaria', 'youtube' => 'video', 'opencloud' => 'productividad'];
+    $cats = ['google_calendar' => 'productividad', 'whatsapp' => 'comunicacion', 'arca' => 'fiscal', 'portales' => 'inmobiliaria', 'youtube' => 'video', 'opencloud' => 'productividad', 'meta_ads' => 'marketing', 'google_ads' => 'marketing'];
     foreach (int_defs() as $id => $d) {
         if (!empty($d['module']) && !int_module_on($d['module'])) continue;   // sin su módulo no se ofrece
         $add($id, $d['name'], $cats[$id] ?? 'productividad', $d['icon'], $d['color'], $d['desc'], $cardStatus($id), ['card' => $id]);
@@ -204,6 +222,7 @@ function int_ready(string $id): bool {
     return true;
 }
 function int_module_on(string $m): bool {
+    if ($m === 'social') return function_exists('g7_modules') && (g7_modules()['social']['mode'] ?? 'off') !== 'off' && is_file(dirname(__DIR__) . '/social/ads_lib.php'); // Social Studio no depende de Clientes
     if (!function_exists('g7_site_has') || !g7_site_has('clientes')) return false;
     if ($m === 'propiedades') return g7_prop_enabled();
     if ($m === 'talentos') return g7_tl_enabled();

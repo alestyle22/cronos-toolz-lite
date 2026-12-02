@@ -205,6 +205,10 @@ if (function_exists('g7_href_visible') && !g7_href_visible((int)($currentUser['i
   if (g7_site_has('clientes') && is_file(__DIR__.'/facturacion/cobros_lib.php') && (int)g7_cfg('fb_schema', 0) && time() - (int)g7_cfg('fb_rec_at', 0) >= 1800) {
     try { require_once __DIR__.'/facturacion/cobros_lib.php'; fb_rec_maybe_run($_tb_db); } catch (Throwable $e) { error_log('[cobros] ' . $e->getMessage()); }
   }
+  // Freelancers (FREELANCERS.md): desactiva a quien se le venció el acceso y recorta los módulos nuevos (como mucho cada 10 minutos)
+  if (is_file(__DIR__.'/freelancers/lib.php') && (int)g7_cfg('fl_schema', 0) && time() - (int)g7_cfg('fl_sweep_at', 0) >= 600) {
+    try { require_once __DIR__.'/freelancers/lib.php'; fl_sweep($_tb_db); } catch (Throwable $e) { error_log('[freelancers] ' . $e->getMessage()); }
+  }
   // Integraciones (Admin › Integraciones): copia a Google Calendar cada 10 minutos y métricas de YouTube una vez por día
   if ((is_file(__DIR__.'/_private/integrations.php') || is_file(__DIR__.'/_private/integrations.json')) && is_file(__DIR__.'/integraciones/gcal.php') && time() - (int)g7_cfg('gc_sync_at', 0) >= 600) {
     try { require_once __DIR__.'/integraciones/gcal.php'; gc_maybe_sync($_tb_db); } catch (Throwable $e) { error_log('[gcal] ' . $e->getMessage()); }
@@ -457,3 +461,29 @@ if ($isAdmin) $_tb_pal[] = ['n' => 'Panel de administración', 'd' => 'Usuarios,
 
 
 
+<?php
+// "¿Cómo estás hoy?" en todas las páginas (assets/g7-mood-nudge.js, toolz/ANIMO.md): una tarjeta chica con las caritas, una vez por día,
+// si la persona no respondió en las últimas 24 h ni dijo "Ahora no" hoy. No en el Inicio (ahí está el botón), ni en editores de pantalla
+// completa, ni si el admin la apagó en Admin › Comunidad. Mientras no haga falta preguntar, la sesión lo recuerda y no se consulta la base.
+try {
+    $_tb_mf = (string)($_SERVER['SCRIPT_FILENAME'] ?? ''); $_tb_mp = (string)(parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_PATH) ?? '');
+    $_tb_mq = (int)($_SESSION['g7_mood_quiet_until'] ?? 0);
+    if (!empty($_tb_me['id']) && time() >= $_tb_mq && is_file(__DIR__ . '/mood_lib.php')
+        && realpath($_tb_mf) !== realpath(__DIR__ . '/index.php') && !preg_match('#/(editor|builder)/#', $_tb_mp)
+        && !(function_exists('g7_studio_is_page') && g7_studio_is_page($_tb_mp))) {
+        require_once __DIR__ . '/comunidad_lib.php';
+        require_once __DIR__ . '/mood_lib.php';
+        $_tb_ms = cm_on('mood') ? mood_nudge_state($_tb_db ?? getDB(), (int)$_tb_me['id']) : null;
+        if ($_tb_ms === null) {
+            // No hace falta preguntar: hasta que vuelva a poder responder (o hasta mañana si dijo "Ahora no" o está apagado)
+            $_tb_ml = mood_last_at($_tb_db ?? getDB(), (int)$_tb_me['id']);
+            $_SESSION['g7_mood_quiet_until'] = $_tb_ml !== null && time() - $_tb_ml < MOOD_EVERY ? $_tb_ml + MOOD_EVERY : strtotime('tomorrow');
+        } else {
+            $_tb_ms['name'] = explode(' ', trim((string)((($_tb_meData ?? [])['display_name'] ?? '') ?: ($_tb_me['username'] ?? ''))))[0];
+            echo '<link rel="stylesheet" href="/toolz/assets/g7-mood-nudge.css?v=' . (int)@filemtime(__DIR__ . '/assets/g7-mood-nudge.css') . '">'
+               . '<div id="g7-mood-nudge" hidden data-state="' . htmlspecialchars(json_encode($_tb_ms, JSON_UNESCAPED_UNICODE), ENT_QUOTES) . '"></div>'
+               . '<script src="/toolz/assets/g7-mood-nudge.js?v=' . (int)@filemtime(__DIR__ . '/assets/g7-mood-nudge.js') . '" defer></script>';
+        }
+    }
+} catch (Throwable $e) {}
+?>

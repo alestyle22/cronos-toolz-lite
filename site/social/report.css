@@ -38,3 +38,5 @@ footer{padding:18px 40px 26px;font-size:11.5px;color:#9ca3af;border-top:1px soli
   .kpi,.post,.goal .bar,.goal .bar i{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   section{page-break-inside:avoid}@page{margin:12mm}
 }
+/* Publicidad (Meta Ads y Google Ads): moneda sobre las tarjetas y aire antes de la tabla */
+.rep section > p.k{margin:14px 0 8px;text-transform:uppercase;letter-spacing:.1em;font-size:11px;font-weight:700;color:var(--c)}.rep .kpis + table{margin-top:16px}.rep .kpis + .legend,.rep table + .legend{margin-top:10px;display:block}

@@ -38,6 +38,13 @@ function inExtra(id, it) {
     ${x.ta ? `<span>Ticket de acceso guardado hasta ${esc(inDate(x.ta))}. <button type="button" class="in-clear" data-arca-reset>descartarlo</button></span>` : ''}</div>`;
   if (id === 'portales') return it.enabled ? `<div class="in-extra"><span>Pasa estos links a los portales o agregadores que leen feeds. Las fichas para compartir con un interesado salen de cada propiedad (botón "Compartir").</span>
     ${inCopy('Feed XML (formato Trovit)', x.feed_xml)}${inCopy('Feed JSON', x.feed_json)}<span><button type="button" class="in-clear" data-feed-regen>Generar otro link</button> (el anterior deja de funcionar)</span></div>` : '';
+  if (id === 'meta_ads') return `<div class="in-extra"><span>Las cuentas publicitarias se activan y se atan a cada cliente en <a href="/toolz/social/anuncios.php">Social Studio › Anuncios</a>. Después, sumá la sección "Publicidad" al informe.</span></div>`;
+  if (id === 'google_ads') return `<div class="in-extra">
+    <span>En Google Cloud › Credenciales › ID de cliente OAuth (aplicación web), registrá esta dirección y habilitá la Google Ads API en el proyecto:</span>
+    ${inCopy('URI de redireccionamiento autorizado', x.redirect_uri)}
+    <span>${x.connected ? `Conectada${x.email ? ` con <b>${esc(x.email)}</b>` : ''}. <button type="button" class="in-clear" data-gads-off>desconectar</button>` : 'Falta conectar la cuenta de Google que administra los anuncios.'}</span>
+    <div>${it.ready ? `<a class="btn btn-ghost" href="/toolz/integraciones/google_ads_oauth.php?start=1"><i class="fa-brands fa-google"></i> ${x.connected ? 'Volver a conectar' : 'Conectar con Google'}</a>` : '<span>Activala y guardá los datos para poder conectar.</span>'}
+    <a class="btn btn-ghost" href="/toolz/social/anuncios.php"><i class="fa-solid fa-bullhorn"></i> Cuentas de anuncios</a></div></div>`;
   if (id === 'youtube') return `<div class="in-extra"><span>Sirve para los entregables de Talentos con link de YouTube: trae vistas, me gusta y comentarios.</span>
     <div><button type="button" class="btn btn-ghost" data-yt ${it.ready ? '' : 'disabled'}><i class="fa-solid fa-rotate"></i> Actualizar métricas ahora</button></div></div>`;
   return '';
@@ -107,6 +114,7 @@ function inRender() {
     f.querySelectorAll('[data-clear]').forEach(b => b.onclick = () => { if (confirm('¿Borrar esta clave guardada?')) inDo(id, 'save', { id, fields: {}, clear: [b.dataset.clear] }, 'Clave borrada.'); });
     f.querySelector('[data-wa-hello]')?.addEventListener('click', () => inDo(id, 'wa_hello', { to: document.getElementById('in-wa-to').value }));
     f.querySelector('[data-feed-regen]')?.addEventListener('click', () => { if (confirm('El link actual del feed dejará de funcionar en los portales que lo usen. ¿Seguir?')) inDo(id, 'feed_regen', {}, 'Link nuevo generado.'); });
+    f.querySelector('[data-gads-off]')?.addEventListener('click', () => { if (confirm('Los informes dejan de traer datos nuevos de Google Ads. ¿Desconectar?')) inDo(id, 'gads_disconnect', {}, 'Cuenta de Google desconectada.'); });
     f.querySelector('[data-yt]')?.addEventListener('click', () => inDo(id, 'yt_refresh', {}));
     f.querySelector('[data-arca-reset]')?.addEventListener('click', () => inDo(id, 'arca_reset_ta', {}, 'Ticket descartado. El próximo pedido saca uno nuevo.'));
   });

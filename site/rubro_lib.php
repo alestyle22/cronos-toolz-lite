@@ -18,7 +18,7 @@ const RUBRO_PARTS = [
 const RUBRO_STATUS_LISTS = ['clients', 'services', 'projects'];   // las que trae un rubro (tickets, pedidos y facturas quedan como están)
 // Herramientas que un rubro nunca apaga
 // Módulos extra (los prende la licencia o el rubro con su propio interruptor): el plan de módulos del rubro no los apaga ni los prende
-const RUBRO_EXTRA_MODULES = ['propiedades', 'vencimientos', 'turnos', 'talentos', 'builds', 'juegos'];
+const RUBRO_EXTRA_MODULES = ['propiedades', 'vencimientos', 'turnos', 'talentos', 'builds', 'juegos', 'propuestas', 'ventas', 'aprobaciones', 'rentabilidad', 'capacidad', 'gastos', 'freelancers'];   // propuestas y ventas: para todos los rubros (no los apaga aplicar un rubro)
 const RUBRO_KEEP_MODULES = ['dashboard', 'perfil', 'admin', 'tareas', 'solicitudes', 'chat', 'clientes', 'facturacion', 'calendario'];
 
 /** Todos los rubros: id => preset, en el orden de 'order'. */
