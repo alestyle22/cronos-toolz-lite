@@ -286,9 +286,21 @@ function smBindTips(M) {
 }
 
 // ── MIS TAREAS ───────────────────────────────────────────────
+const MT = { client: '' };   // pestaña de cliente elegida ('' = todas, 'none' = sin cliente, o el id)
 async function renderMine(arg) {
   const who = +arg || 0;
   const r = await api('mine', { user: who });
+  // Pestañas por cliente: solo los clientes que aparecen en estas tareas, con cuántas abiertas tiene cada uno
+  const cmap = new Map(); let noCli = 0;
+  for (const t of r.tasks) { if (t.client_id) { const c = cmap.get(t.client_id) || { id: t.client_id, name: t.client_name || 'Cliente', n: 0, all: 0 }; c.all++; if (!t.completed_at) c.n++; cmap.set(t.client_id, c); } else noCli++; }
+  const clients = [...cmap.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'es'));
+  if (MT.client && MT.client !== 'none' && !cmap.has(+MT.client)) MT.client = '';
+  if (MT.client === 'none' && !noCli) MT.client = '';
+  const allTasks = r.tasks;
+  r.tasks = MT.client === '' ? allTasks : allTasks.filter(t => MT.client === 'none' ? !t.client_id : t.client_id === +MT.client);
+  const openN = l => l.filter(t => !t.completed_at).length;
+  const ctabs = clients.length ? `<div class="wk-tabs wk-ctabs" role="tablist" aria-label="Filtrar por cliente">${[['', 'Todas', openN(allTasks)], ...clients.map(c => [String(c.id), c.name, c.n]), ...(noCli ? [['none', 'Sin cliente', openN(allTasks.filter(t => !t.client_id))]] : [])]
+    .map(([k, l, n]) => `<button type="button" role="tab" data-mtc="${esc(k)}" aria-selected="${MT.client === k}" class="${MT.client === k ? 'on' : ''}">${k && k !== 'none' ? '<i class="fa-solid fa-briefcase"></i> ' : ''}${esc(l)}${n ? ` <small>${n}</small>` : ''}</button>`).join('')}</div>` : '';
   const u = userOf(r.user), own = r.user === W.me.id;
   const in7 = dayMs(W.today) + 7 * 864e5;
   const G = [
@@ -316,9 +328,10 @@ async function renderMine(arg) {
   $('wk-main').innerHTML = `<div class="wk-h"><div><h1>${own ? 'Mis tareas' : 'Tareas de ' + esc(u?.name || '')}<span>.</span></h1>
       <p>${own ? 'Lo que tienes asignado en todos los tableros, ordenado por fecha límite. Tilda para terminar.' : 'Lo que tiene asignado en los tableros que puedes ver.'}</p></div>
       <div class="wk-h-a">${people.length ? `<select class="wk-in" id="wk-who" style="width:auto;height:36px" aria-label="Ver las tareas de"><option value="">Mis tareas</option>${people.map(p => `<option value="${p.id}"${p.id === r.user ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : ''}</div></div>
-    ${body || emptyBox('fa-mug-hot', own ? 'No tienes tareas asignadas. Cuando te asignen una, aparece acá.' : 'No tiene tareas asignadas.')}`;
+    ${ctabs}${body || emptyBox('fa-mug-hot', MT.client ? 'No hay tareas de este cliente.' : own ? 'No tienes tareas asignadas. Cuando te asignen una, aparece acá.' : 'No tiene tareas asignadas.')}`;
   $('wk-who')?.addEventListener('change', e => { location.hash = e.target.value ? 'mis-tareas/' + e.target.value : 'mis-tareas'; });
-  if (own) setBadge(r.tasks.filter(t => !t.completed_at && t.due_date && dayMs(t.due_date) <= dayMs(W.today)).length);
+  $('wk-main').querySelectorAll('[data-mtc]').forEach(b => b.addEventListener('click', () => { MT.client = b.dataset.mtc; renderMine(arg); }));
+  if (own) setBadge(allTasks.filter(t => !t.completed_at && t.due_date && dayMs(t.due_date) <= dayMs(W.today)).length);
   $('wk-main').querySelectorAll('[data-tick]').forEach(b => b.addEventListener('click', async e => {
     e.preventDefault(); e.stopPropagation();
     const t = r.tasks.find(x => x.id === +b.dataset.tick);

@@ -12,6 +12,28 @@
  * Doc: toolz/NOVEDADES.md
  */
 return [
+    '1.0.87' => [
+        'date' => '2026-12-01',
+        'title' => 'Videos en el portal, tareas por cliente y la tasa del BCV',
+        'slides' => [
+            ['icon' => 'fa-circle-play', 'color' => '#ef4444', 'title' => 'Videos en el portal de clientes',
+             'text' => 'El bloque Video ahora acepta subir un video o pegar cualquier link: YouTube, Vimeo, Google Drive, Loom o un .mp4. Los demás links aparecen como un botón para verlo.',
+             'chips' => [['fa-upload', 'Subí un MP4'], ['fa-cloud', 'Drive y Loom'], ['fa-link', 'Cualquier link']],
+             'link' => '/toolz/portal/editor/', 'role' => 'admin'],
+            ['icon' => 'fa-briefcase', 'color' => '#8b5cf6', 'title' => 'Tus tareas, por cliente',
+             'text' => 'En Mis tareas hay una pestaña por cada cliente, con cuántas tareas abiertas tenés de cada uno, y otra para las que no tienen cliente.',
+             'chips' => [['fa-filter', 'Un clic'], ['fa-hashtag', 'Con el número'], ['fa-user-slash', 'Sin cliente']],
+             'link' => '/toolz/trabajo/#mis-tareas', 'module' => 'tareas'],
+            ['icon' => 'fa-bolt', 'color' => '#ff6a00', 'title' => 'Inicio más ordenado',
+             'text' => 'Los accesos rápidos pasaron arriba de todo, y el resto de las herramientas ahora está agrupado por categoría: contenido, diseño, gestión, comunidad y utilidades.',
+             'chips' => [['fa-arrow-up', 'Accesos arriba'], ['fa-layer-group', 'Por categoría'], ['fa-magnifying-glass', 'Con buscador']],
+             'link' => '/toolz/'],
+            ['icon' => 'fa-mobile-screen-button', 'color' => '#0ea5e9', 'title' => 'Pago Móvil con la tasa del BCV',
+             'text' => 'Al cobrar en bolívares lo que está en dólares, Pago Móvil toma sola la tasa oficial del Banco Central del día. La que cargás a mano queda solo de respaldo.',
+             'chips' => [['fa-building-columns', 'Tasa oficial'], ['fa-rotate', 'Se actualiza sola'], ['fa-shield-halved', 'Respaldo a mano']],
+             'link' => '/toolz/pagos/admin/#medios', 'module' => 'pagos', 'role' => 'admin'],
+        ],
+    ],
     '1.0.86' => [
         'date' => '2026-11-30',
         'title' => 'Entregar contenido es más rápido',

@@ -8,9 +8,9 @@ require_once __DIR__ . '/access.php';
 
 const HOME_SECTIONS = [
     'alert'   => ['label' => 'Aviso de lo que vence hoy',  'desc' => 'Promos que terminan hoy, en rojo arriba de todo.', 'title' => false],
+    'tiles'   => ['label' => 'Accesos rápidos',            'desc' => 'Los bloques de colores que armas acá abajo.',       'title' => true],
     'working' => ['label' => 'Tareas en curso',            'desc' => 'Las tareas en proceso y las pendientes: primero las de cada persona, con una pestaña para todo el equipo.', 'title' => true, 'new_on' => true],
     'recent'  => ['label' => 'Sigue donde dejaste',        'desc' => 'Las últimas herramientas que abrió cada persona.',  'title' => true],
-    'tiles'   => ['label' => 'Accesos rápidos',            'desc' => 'Los bloques de colores que armas acá abajo.',       'title' => true],
     // new_on: secciones agregadas después; en un Inicio ya configurado aparecen encendidas y en su lugar, no apagadas al final
     'clients' => ['label' => 'Clientes',                   'desc' => 'Los clientes activos con su foto: abre su ficha o su carpeta de Materiales.', 'title' => true, 'new_on' => true],
     'more'    => ['label' => 'Más herramientas',           'desc' => 'Las herramientas que no tienen bloque.',             'title' => true],
@@ -66,7 +66,22 @@ function home_config_all(): array {
     $c = g7_cfg_json('home_config', []);
     if (!$c) return $d;
     $c = home_sanitize($c);
+    // 1.0.87: Accesos rápidos pasa arriba (detrás del aviso de lo que vence hoy). Una sola vez por sitio: después el admin lo ordena como quiera.
+    if (!g7_cfg('home_tiles_top', '')) {
+        $c['sections'] = home_tiles_top($c['sections']);
+        try { g7_cfg_set('home_config', json_encode($c, JSON_UNESCAPED_UNICODE)); g7_cfg_set('home_tiles_top', '1'); } catch (Throwable $e) {}
+    }
     return $c + $d;
+}
+/** Mueve 'tiles' detrás de 'alert' (o al principio si no está). Sirve para filas [{id,…}] y para listas de ids. */
+function home_tiles_top(array $list): array {
+    $id = fn($x) => is_array($x) ? (string)($x['id'] ?? '') : (string)$x;
+    $tile = null; $rest = [];
+    foreach ($list as $x) { if ($id($x) === 'tiles' && $tile === null) $tile = $x; else $rest[] = $x; }
+    if ($tile === null) return array_values($list);
+    $pos = 0; foreach ($rest as $i => $x) if ($id($x) === 'alert') { $pos = $i + 1; break; }
+    array_splice($rest, $pos, 0, [$tile]);
+    return $rest;
 }
 
 function home_str($v, int $max): string { return mb_substr(trim(strip_tags((string)$v)), 0, $max); }

@@ -115,6 +115,15 @@ $myHome = [];
 try {
     $q = $db->prepare("SELECT pref_value FROM g7_user_prefs WHERE user_id = ? AND pref_key = 'home_layout'"); $q->execute([$_uidIdx]);
     $myHome = json_decode((string)$q->fetchColumn(), true) ?: [];
+    // 1.0.87: Accesos rápidos pasa arriba también en el Inicio que armó cada persona (una sola vez)
+    if (!empty($myHome['order'])) {
+        $q = $db->prepare("SELECT COUNT(*) FROM g7_user_prefs WHERE user_id = ? AND pref_key = 'home_tiles_top'"); $q->execute([$_uidIdx]);
+        if (!$q->fetchColumn()) {
+            $myHome['order'] = home_tiles_top((array)$myHome['order']);
+            $db->prepare("UPDATE g7_user_prefs SET pref_value = ? WHERE user_id = ? AND pref_key = 'home_layout'")->execute([json_encode($myHome, JSON_UNESCAPED_UNICODE), $_uidIdx]);
+            $db->prepare("INSERT INTO g7_user_prefs (user_id, pref_key, pref_value) VALUES (?, 'home_tiles_top', '1')")->execute([$_uidIdx]);
+        }
+    }
 } catch (Throwable $e) {}
 $d3AdminSecs = array_values(array_filter($H['sections'], fn($s) => $s['on']));
 $byId = array_column($H['sections'], null, 'id'); $mySecs = [];
@@ -143,8 +152,13 @@ $d3QuickMods = array_filter(array_map(fn($t) => str_starts_with($t['href'], '/')
 $d3Groups = [];
 foreach ($d3Cat as $id => $t) if (!in_array($id, $d3QuickMods, true)) $d3Groups[$t['group']][] = $t;
 $d3MoreCount = array_sum(array_map('count', $d3Groups));
-// Son pocas: una sola grilla, sin subtítulos por grupo
-if ($d3Groups) $d3Groups = ['' => array_merge(...array_values($d3Groups))];
+// Agrupadas por categoría, en un orden fijo (las que no están en la lista van al final). "Herramientas" se muestra como
+// "Utilidades" para no repetir el título de la sección. Si quedan muy pocas, una sola grilla sin subtítulos.
+$d3Order = ['Contenido', 'Diseño', 'Gestión', 'Comunidad', 'Herramientas', 'Plataforma'];
+uksort($d3Groups, fn($a, $b) => ((array_search($a, $d3Order, true) === false ? 99 : array_search($a, $d3Order, true)) <=> (array_search($b, $d3Order, true) === false ? 99 : array_search($b, $d3Order, true))) ?: strcmp($a, $b));
+$d3Rename = ['Herramientas' => 'Utilidades'];
+$d3Groups = array_combine(array_map(fn($g) => $d3Rename[$g] ?? $g, array_keys($d3Groups)), array_values($d3Groups));
+if ($d3Groups && ($d3MoreCount < 6 || count($d3Groups) < 2)) $d3Groups = ['' => array_merge(...array_values($d3Groups))];
 // Sigue donde dejaste: últimas herramientas distintas que abrió esta persona
 $d3Recent = [];
 try {
@@ -230,8 +244,9 @@ a:hover .d3-ic{color:var(--g7-accent);background:var(--g7-accent-muted);border-c
 
 /* Herramientas */
 .d3-group{margin-top:22px}
-.d3-group:first-of-type{margin-top:0}
-.d3-group-t{font-size:11.5px;font-weight:600;color:var(--g7-text-4);margin-bottom:10px;padding-left:2px}
+.d3-group:first-of-type,.d3-sec-head + .d3-group{margin-top:0}
+.d3-group-t{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--g7-text-3);margin-bottom:10px;padding-left:2px;display:flex;align-items:center;gap:10px}
+.d3-group-t::after{content:"";flex:1;height:1px;background:var(--g7-border-2,rgba(255,255,255,.08))}
 .d3-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
 .d3-tool{position:relative;display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:14px;background:var(--g7-bg-3);border:1px solid var(--g7-border-2);text-decoration:none;color:inherit;overflow:hidden;transition:border-color .2s,background .2s,transform .2s}
 .d3-tool::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .2s;

@@ -1216,3 +1216,9 @@ span.tk-col button:hover{color:var(--g7-text);background:var(--g7-bg-5)}
 
 /* Redibujado silencioso después de una acción (wkQuiet en trabajo.js): nada vuelve a entrar animado */
 .wk-quiet,.wk-quiet *{animation:none!important}
+/* Mis tareas: pestañas por cliente */
+.wk-ctabs{margin:-4px 0 14px}
+.wk-ctabs button{display:inline-flex;align-items:center;gap:6px}
+.wk-ctabs button i{font-size:11px;opacity:.55}
+.wk-ctabs button small{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:99px;background:var(--g7-bg-4);color:var(--g7-text-3)}
+.wk-ctabs button.on small{background:var(--g7-accent);color:#000}

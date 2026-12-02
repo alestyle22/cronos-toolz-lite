@@ -1,7 +1,7 @@
 <?php
 // Versión de este paquete de instalación y sus archivos (los usa instalar.php para el actualizador).
 return array (
-  'version' => '1.0.86',
+  'version' => '1.0.87',
   'edition' => 'lite',
   'files' => 
   array (
@@ -233,9 +233,9 @@ return array (
     'gamification.php' => 'b62a5e66e4560d52ba997ff013a607a376e138b12bf82394326388f6a93c597c',
     'gamification_notif.php' => 'b390cba900afd5586a7b786144f3d2b40d28697aaf794cb48521fb3ea850240f',
     'guias/smartico-imagenes.php' => 'a02701b5605752de86b7cf1b8a7f1b63ee3e56a142c31f7fb22f5286737a5fb9',
-    'home_lib.php' => '3f3ad758f0d40adecaccd0a97ec4a980f4bf72e30b88313bb85e132de0e50607',
+    'home_lib.php' => 'a8e1969be466bd6cb6419c41b9957131bd860442fec88e8d2f6a1facded632cf',
     'ia_lib.php' => '5b1eb1f25ed72bcdee1f00643876abc684ae16cd58ba20553c77ad523b50bb99',
-    'index.php' => 'fba6813c6cac2c97b7cf909e58fc87703bbc51f8c367673eeb72a59cafb8a838',
+    'index.php' => 'a2224f3cb6d0478f845dea93ca40a6dfed6737e1106753f2887523775fcd87b9',
     'instalar.php' => '9515716c82d23ad443d9bf19667f1c52e5f8b7bb9c3935e07e837d2d6fbfd402',
     'install/.htaccess' => 'b17a82ac16344a96ca9675845dd4b404474cdc19cc6b8e120ee9a84604e116c2',
     'install/portal_index.php' => '54af12f65deb84ab434b53a14dd7198a731fd5ed04790c2c525c40ce7b7390bd',
@@ -325,7 +325,7 @@ return array (
     'net_lib.php' => '436894449595ef5d7bb39ba8759841f25161ba03b6ef35cc0e31f889e5085367',
     'notif.php' => 'c81394574fd485a2a0fe9d222ac8812d5c66587cf613ed6ad3c9541741e07a5b',
     'novedades_api.php' => '2859e300d0068a887ad766e81d9803f1ecca01c959026e9095dd1b4de8e869bf',
-    'novedades_data.php' => '1449fb881c6ee50bb6cf8c49d0affba99c93671b699415b61d07c153210938c0',
+    'novedades_data.php' => '6ad644d0105e5ace80b64bc3cd79bbbbcc3c4762f2db8829ff7ba29c45ca8d0a',
     'novedades_lib.php' => 'a7ecb0aeedcc6ff28e8ab38fe604194d793bfe91162ed13f13261abe10b8a439',
     'onboarding_admin.php' => 'f77ee66ab3d139c1b3ac62d65e8c9a47148c3f1628ad8af9d61c0ae94e840643',
     'onboarding_api.php' => 'b0d2a0a674374fd24a04385c55c65b54216694bd822230916168164a89c95b1c',
@@ -500,8 +500,8 @@ return array (
     'trabajo/tk_canned_lib.php' => 'e37ddfc2fbe7281321cc7d8964125bf9a6224994fa88dc859bf4b63981dc3137',
     'trabajo/tk_collab_lib.php' => '4d95d8c50275ae163df5ccd0c4a0917b3749f1b07da2d21450d2b4b39ebc8b01',
     'trabajo/tk_links_lib.php' => '1492f79eaa1b29ddad6b4878b4383e16fca7c2e9679a9ee4bbb65a47e6de294a',
-    'trabajo/trabajo.css' => '6896c23c508770d6386cb30b47fbf8cf0137b2b400c1fbd2886280c00b492c01',
-    'trabajo/trabajo.js' => '608b3882d1fd2146ffd05867d681849709c2e76f2347aa18366c951ac0667617',
+    'trabajo/trabajo.css' => 'bd589525463a34df04254272b0a5f679ac239dfe1cab74524b6334ad986271d7',
+    'trabajo/trabajo.js' => '3225fd3f7c79540f7ad99a4103a9e901ad58eff5f3b95b7d857a2c7369d99555',
     'trabajo/user_work_lib.php' => '4e0bfef359e8f475cc490413e2d9e83d84855c350876b0fc7beb16ded34fbe32',
     'track.php' => '43a25e78f495f1bce97b7d47e1e0f401f6aaea307a652433461fa3bbde0ea5f4',
     'track_page.php' => 'c45c2ed8a640cead99bce565efbc06d6fc1d5ebbed19ea53a6f90aa03238e549',
